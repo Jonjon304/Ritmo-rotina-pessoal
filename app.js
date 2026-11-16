@@ -75,6 +75,14 @@ const PERIODS = {
   noite: ['Noite', 'moon', 'night']
 };
 
+// Tipos de repetição: 'once' aparece só na data escolhida,
+// 'weekly' no mesmo dia da semana e 'daily' em todos os dias.
+const REPEATS = {
+  once: 'Não repetir (só nesta data)',
+  weekly: 'Toda semana',
+  daily: 'Todos os dias'
+};
+
 const today = () => new Date();
 
 const dateKey = (date) =>
@@ -145,7 +153,10 @@ function isValidData(data, { strictDates = false } = {}) {
         task.day <= 6 &&
         typeof task.time === 'string' &&
         (task.time === '' ||
-          /^([01]\d|2[0-3]):[0-5]\d$/.test(task.time))
+          /^([01]\d|2[0-3]):[0-5]\d$/.test(task.time)) &&
+        (task.repeat === undefined || Object.hasOwn(REPEATS, task.repeat)) &&
+        (task.repeat !== 'once' || validDateKey(task.date)) &&
+        (task.start === undefined || validDateKey(task.start))
     ) &&
     data.rewards.every(
       (reward) =>
@@ -179,6 +190,49 @@ function isValidData(data, { strictDates = false } = {}) {
   );
 }
 
+// Converte tarefas antigas (sem o campo "repeat").
+// Antes, toda tarefa não diária se repetia semanalmente sem o usuário pedir.
+// Agora ela vira uma tarefa de data única: a data da última conclusão ou,
+// se nunca foi concluída, a próxima ocorrência (a partir de ontem).
+function migrateTask(task, completions) {
+  if (Object.hasOwn(REPEATS, task.repeat)) {
+    return { ...task, daily: task.repeat === 'daily' };
+  }
+
+  if (task.daily) {
+    return { ...task, repeat: 'daily' };
+  }
+
+  const doneDates = completions
+    .filter((completion) => completion.taskId === task.id)
+    .map((completion) => completion.date)
+    .sort();
+
+  let date = doneDates[doneDates.length - 1];
+
+  if (!date) {
+    const next = today();
+    next.setHours(12, 0, 0, 0);
+    next.setDate(next.getDate() - 1);
+
+    while (next.getDay() !== task.day) {
+      next.setDate(next.getDate() + 1);
+    }
+
+    date = dateKey(next);
+  }
+
+  return { ...task, repeat: 'once', date };
+}
+
+function migrateState(data) {
+  return {
+    ...data,
+    routineRevision: 2,
+    tasks: data.tasks.map((task) => migrateTask(task, data.completions))
+  };
+}
+
 // Carrega os dados do navegador.
 let state;
 let storageError = false;
@@ -200,10 +254,8 @@ try {
   storageError = true;
 }
 
-// Atualiza o marcador de versão sem apagar tarefas já salvas.
-if (state.routineRevision !== 1) {
-  state.routineRevision = 1;
-}
+// Atualiza o formato das tarefas sem apagar nada do que já foi salvo.
+state = migrateState(state);
 
 let page = 'rotina';
 let selectedDate = today();
@@ -233,10 +285,23 @@ function balance() {
   return state.completions.length * XP_PER_TASK - state.redemptions.length * XP_PER_REWARD;
 }
 
+function occursOn(task, date) {
+  const key = dateKey(date);
+
+  if (task.repeat === 'once') {
+    return task.date === key;
+  }
+
+  // Tarefas repetidas não aparecem em dias anteriores à sua criação.
+  if (task.start && key < task.start) {
+    return false;
+  }
+
+  return task.repeat === 'daily' || task.day === date.getDay();
+}
+
 function tasksFor(date) {
-  return state.tasks.filter(
-    (task) => task.daily || task.day === date.getDay()
-  );
+  return state.tasks.filter((task) => occursOn(task, date));
 }
 
 function done(task, date = selectedDate) {
@@ -513,9 +578,11 @@ function taskRow(task) {
         <div class="task-meta">
           <span>${icon('clock')}${task.time || 'Sem horário'}</span>
           ${
-            task.daily
+            task.repeat === 'daily'
               ? `<span>${icon('repeat')}Todos os dias</span>`
-              : ''
+              : task.repeat === 'weekly'
+                ? `<span>${icon('repeat')}Toda ${SHORT[task.day].toLowerCase()}</span>`
+                : ''
           }
         </div>
       </div>
@@ -806,14 +873,33 @@ function openEditor(kind, id = null, period = 'manha') {
           Você escolhe o período. O horário não muda essa escolha.
         </p>
 
-        <label class="checkbox-label">
+        <label for="item-repeat">Repetição</label>
+
+        <select name="repeat" id="item-repeat">
+          ${Object.entries(REPEATS)
+            .map(
+              ([key, label]) => `
+              <option
+                value="${key}"
+                ${(item?.repeat || 'once') === key ? 'selected' : ''}
+              >
+                ${label}
+              </option>
+            `
+            )
+            .join('')}
+        </select>
+
+        <div id="date-field">
+          <label for="item-date">Data</label>
+
           <input
-            name="daily"
-            type="checkbox"
-            ${item?.daily ? 'checked' : ''}
+            name="date"
+            id="item-date"
+            type="date"
+            value="${esc(item?.date || dateKey(selectedDate))}"
           >
-          Repetir todos os dias (tarefa fixa)
-        </label>
+        </div>
 
         <div id="day-field">
           <label for="item-day">Dia da semana</label>
@@ -838,13 +924,7 @@ function openEditor(kind, id = null, period = 'manha') {
           </select>
         </div>
 
-        <p class="form-note">
-          ${
-            id
-              ? 'Alterações valem para todas as próximas ocorrências desta tarefa.'
-              : 'Sem repetição diária, a tarefa se repete semanalmente no dia escolhido.'
-          }
-        </p>
+        <p class="form-note" id="repeat-note"></p>
 
         <div class="fixed-value">
           ${icon('coin')}20 XP por conclusão · valor fixo
@@ -910,13 +990,24 @@ function openEditor(kind, id = null, period = 'manha') {
   }
 
   if (isTask) {
-    const checkbox = $('[name=daily]');
+    const repeat = $('#item-repeat');
 
     const update = () => {
-      $('#day-field').hidden = checkbox.checked;
+      const value = repeat.value;
+
+      $('#date-field').hidden = value !== 'once';
+      $('#item-date').required = value === 'once';
+      $('#day-field').hidden = value !== 'weekly';
+
+      $('#repeat-note').textContent =
+        value === 'once'
+          ? 'A tarefa aparece só na data escolhida.'
+          : value === 'weekly'
+            ? 'A tarefa se repete toda semana no dia escolhido.'
+            : 'A tarefa aparece todos os dias.';
     };
 
-    checkbox.addEventListener('change', update);
+    repeat.addEventListener('change', update);
     update();
   }
 
@@ -948,26 +1039,62 @@ $('#editor-form').addEventListener('submit', (event) => {
 
   const { kind, id } = editing;
   const list = state[kind === 'task' ? 'tasks' : 'rewards'];
+  const index = id ? list.findIndex((entry) => entry.id === id) : -1;
+  const previous = index >= 0 ? list[index] : null;
+
+  let task = null;
+
+  if (kind === 'task') {
+    const repeat = Object.hasOwn(REPEATS, form.get('repeat'))
+      ? form.get('repeat')
+      : 'once';
+    const date = form.get('date');
+
+    if (repeat === 'once' && !validDateKey(date)) {
+      $('#item-date').setCustomValidity('Escolha uma data válida.');
+      $('#item-date').reportValidity();
+      return;
+    }
+
+    task = {
+      id: id || uid(),
+      name,
+      period: form.get('period'),
+      time: form.get('time'),
+      repeat,
+      daily: repeat === 'daily',
+      day: repeat === 'once'
+        ? new Date(date + 'T12:00:00').getDay()
+        : Number(form.get('day'))
+    };
+
+    if (repeat === 'once') {
+      task.date = date;
+    } else {
+      // Guarda o início da repetição para ela não aparecer em dias passados.
+      const startKey =
+        previous?.start ||
+        [dateKey(today()), dateKey(selectedDate)].sort()[0];
+
+      if (!previous || previous.repeat === 'once' || previous.start) {
+        task.start = startKey;
+      }
+    }
+  }
 
   const item =
     kind === 'task'
-      ? {
-          id: id || uid(),
-          name,
-          period: form.get('period'),
-          time: form.get('time'),
-          daily: form.get('daily') === 'on',
-          day: Number(form.get('day'))
-        }
+      ? task
       : {
           id: id || uid(),
           name,
           description: form.get('description').trim()
         };
 
-  if (id) {
-    list[list.findIndex((entry) => entry.id === id)] = item;
+  if (index >= 0) {
+    list[index] = item;
   } else {
+    // Também cobre o caso de o item ter sido excluído em outra aba.
     list.push(item);
   }
 
@@ -988,6 +1115,7 @@ $('#editor-form').addEventListener('submit', (event) => {
 
 $('#editor-form').addEventListener('input', () => {
   $('#item-name').setCustomValidity('');
+  $('#item-date')?.setCustomValidity('');
 });
 
 document.querySelectorAll('.close-modal').forEach((button) => {
@@ -1173,7 +1301,10 @@ function cleanBackup(data) {
       period: task.period,
       time: task.time,
       daily: task.daily,
-      day: task.day
+      day: task.day,
+      ...(task.repeat !== undefined && { repeat: task.repeat }),
+      ...(task.date !== undefined && { date: task.date }),
+      ...(task.start !== undefined && { start: task.start })
     })),
 
     rewards: data.rewards.map((reward) => ({
@@ -1218,7 +1349,7 @@ $('#import-file').addEventListener('change', async (event) => {
       throw Error('invalid');
     }
 
-    const clean = cleanBackup(data);
+    const clean = migrateState(cleanBackup(data));
 
     const xp =
       clean.completions.length * XP_PER_TASK -
@@ -1282,8 +1413,12 @@ let lastDay = dateKey(today());
 
 setInterval(() => {
   if (lastDay !== dateKey(today())) {
+    // Só volta para "hoje" se o usuário estava olhando o dia que acabou.
+    if (dateKey(selectedDate) === lastDay) {
+      selectedDate = today();
+    }
+
     lastDay = dateKey(today());
-    selectedDate = today();
     render();
   }
 }, 30000);
@@ -1295,7 +1430,7 @@ window.addEventListener('storage', (event) => {
       const data = JSON.parse(event.newValue);
 
       if (isValidData(data)) {
-        state = data;
+        state = migrateState(data);
         storageError = false;
         applyTheme();
         render();

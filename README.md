@@ -43,7 +43,8 @@ Não envie seu backup pessoal ao repositório. Importe-o dentro do aplicativo.
 - Cada tarefa concluída soma 20 XP, uma vez por ocorrência. Ela pode ser concluída no próprio dia ou no dia seguinte; depois disso, o prazo expira.
 - O calendário mostra ontem, hoje e os próximos sete dias. Conclusões antigas e XP já conquistado permanecem salvos.
 - Cada recompensa resgatada desconta 1.000 XP.
-- Tarefas fixas se repetem diariamente; as demais se repetem semanalmente.
+- Cada tarefa tem uma repetição: **não repetir** (aparece só na data escolhida), **toda semana** (no dia da semana escolhido) ou **todos os dias**. Tarefas repetidas aparecem a partir do dia em que foram criadas.
+- Tarefas criadas em versões antigas sem repetição diária viram tarefas de data única (a data da última conclusão ou a próxima ocorrência). Para repeti-las toda semana, edite a tarefa e escolha **Toda semana**.
 - A lista de cada dia usa o cadastro atual: editar ou excluir uma tarefa também pode alterar sua visualização em ontem. O XP já conquistado permanece.
 - Evite alterar a rotina ao mesmo tempo em várias abas, pois alterações simultâneas podem se sobrescrever.
 - O período é escolhido no cadastro e não depende do horário.
@@ -64,9 +65,6 @@ python3 -m http.server 8000
 Depois acesse `http://localhost:8000`. Encerre com `Ctrl+C`.
 
 Prefira testar por HTTP, pois o comportamento de localStorage ao abrir diretamente um arquivo `file://` varia entre navegadores. O endereço local e o endereço publicado também têm armazenamentos separados.
-
-Para executar os testes automatizados das regras de datas, dados e XP, instale o Node.js e rode `node --test tests/app.test.js`. O aplicativo não precisa do Node.js para funcionar.
-
 ## Documentação
 
 - GitHub Pages: https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
