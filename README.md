@@ -7,15 +7,16 @@ Aplicativo de rotina semanal feito com HTML, CSS e JavaScript. Os dados ficam no
 - `index.html`: estrutura da página e formulários.
 - `style.css`: layout responsivo e temas claro/escuro.
 - `app.js`: tarefas, repetição, conclusões, XP, recompensas e backup.
+- `sw.js`, `manifest.webmanifest` e `icon.svg`: uso offline e instalação como aplicativo.
 
-Os três arquivos precisam ficar na mesma pasta. Este pacote contém a versão enxuta do layout, com o seletor de arquivo oculto corrigido.
+Todos os arquivos precisam ficar na mesma pasta. Este pacote contém a versão enxuta do layout, com o seletor de arquivo oculto corrigido.
 
 ## Publicar no GitHub Pages
 
 1. Crie um repositório público no GitHub, por exemplo `ritmo`. No GitHub Free, essa é a opção para usar o Pages.
 2. Extraia o ZIP no seu computador.
 3. No repositório, use **Add file > Upload files** e envie os arquivos extraídos. Não envie apenas o ZIP.
-4. Deixe `index.html`, `style.css` e `app.js` diretamente na raiz do repositório, sem uma pasta intermediária. O README pode ficar junto.
+4. Deixe `index.html`, `style.css`, `app.js` e os demais arquivos diretamente na raiz do repositório, sem uma pasta intermediária. O README pode ficar junto.
 5. Confirme o envio com **Commit changes** na branch `main`.
 6. Abra **Settings > Pages**.
 7. Em **Build and deployment > Source**, selecione **Deploy from a branch**.
@@ -42,13 +43,16 @@ Não envie seu backup pessoal ao repositório. Importe-o dentro do aplicativo.
 
 - Cada tarefa concluída soma 20 XP, uma vez por ocorrência. Ela pode ser concluída no próprio dia ou no dia seguinte; depois disso, o prazo expira.
 - O calendário mostra ontem, hoje e os próximos sete dias. Conclusões antigas e XP já conquistado permanecem salvos.
+- Clicou por engano? Clique de novo na tarefa concluída para desfazer (−20 XP), dentro do mesmo prazo de conclusão. Não é possível desfazer se esse XP já foi gasto em uma recompensa.
+- A **sequência** mostra quantos dias seguidos você concluiu pelo menos uma tarefa. Se hoje ainda não houve conclusão, ela conta até ontem.
 - Cada recompensa resgatada desconta 1.000 XP.
 - Cada tarefa tem uma repetição: **não repetir** (aparece só na data escolhida), **toda semana** (no dia da semana escolhido) ou **todos os dias**. Tarefas repetidas aparecem a partir do dia em que foram criadas.
 - Tarefas criadas em versões antigas sem repetição diária viram tarefas de data única (a data da última conclusão ou a próxima ocorrência). Para repeti-las toda semana, edite a tarefa e escolha **Toda semana**.
 - A lista de cada dia usa o cadastro atual: editar ou excluir uma tarefa também pode alterar sua visualização em ontem. O XP já conquistado permanece.
 - Evite alterar a rotina ao mesmo tempo em várias abas, pois alterações simultâneas podem se sobrescrever.
 - O período é escolhido no cadastro e não depende do horário.
-- Tema e dados permanecem no navegador após fechar a página.
+- Tema e dados permanecem no navegador após fechar a página. Na primeira visita, o tema segue o modo claro/escuro do sistema.
+- Depois da primeira visita, o app abre mesmo sem internet. No celular, use **Adicionar à tela inicial** para instalá-lo como aplicativo.
 - A hospedagem no GitHub Pages não sincroniza dados entre dispositivos. Use o backup para transferir.
 - Limpar o armazenamento do navegador pode remover seus dados.
 - A página publicada no Pages será pública. Os registros criados em uso ficam no navegador e não são enviados pelo código para o GitHub.

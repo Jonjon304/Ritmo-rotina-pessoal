@@ -1164,3 +1164,38 @@ input[type=checkbox] {
     gap:6px
   }
 }
+
+/* Sequência de dias e conclusão que pode ser desfeita. */
+.summary-streak {
+  color:#c7703a
+}
+
+body.dark .summary-streak {
+  color:#e9a073
+}
+
+.check:not(:disabled) {
+  cursor:pointer
+}
+
+.check:not(:disabled):hover {
+  border-color:var(--accent)
+}
+
+.check.checked:not(:disabled):hover {
+  opacity:.75
+}
+
+@media(max-width:650px) {
+  .day-summary {
+    flex-wrap:wrap
+  }
+  .summary-progress {
+    flex-basis:100%;
+    max-width:none
+  }
+  .summary-streak {
+    padding-left:0;
+    border-left:0
+  }
+}

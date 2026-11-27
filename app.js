@@ -28,7 +28,9 @@ const ICONS = {
   download:
     '<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
   upload:
-    '<path d="M12 16V3m-4 4 4-4 4 4M4 16v5h16v-5"/>'
+    '<path d="M12 16V3m-4 4 4-4 4 4M4 16v5h16v-5"/>',
+  flame:
+    '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5Z"/>'
 };
 
 const icon = (name) => `
@@ -96,10 +98,13 @@ const uid = () =>
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 // Novas instalações começam sem tarefas ou recompensas de exemplo.
+// O tema inicial acompanha a preferência do sistema.
 const createInitialState = () => ({
   version: 1,
   routineRevision: 1,
-  theme: 'light',
+  theme: window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light',
   tasks: [],
   rewards: [],
   completions: [],
@@ -285,6 +290,27 @@ function balance() {
   return state.completions.length * XP_PER_TASK - state.redemptions.length * XP_PER_REWARD;
 }
 
+// Dias seguidos com pelo menos uma tarefa concluída.
+// Se hoje ainda não teve conclusão, a sequência conta a partir de ontem.
+function streak() {
+  const days = new Set(state.completions.map((completion) => completion.date));
+  const cursor = today();
+  cursor.setHours(12, 0, 0, 0);
+
+  if (!days.has(dateKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  let count = 0;
+
+  while (days.has(dateKey(cursor))) {
+    count++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return count;
+}
+
 function occursOn(task, date) {
   const key = dateKey(date);
 
@@ -397,6 +423,7 @@ function routine() {
     : 0;
 
   const xp = balance();
+  const days = streak();
   const week = visibleDates();
   const isToday = dateKey(selectedDate) === dateKey(today());
   const isYesterday = dateKey(selectedDate) === dateKey(week[0]);
@@ -436,6 +463,14 @@ function routine() {
           aria-valuemax="100"
         >
           <span style="width:${percentage}%"></span>
+        </div>
+      </div>
+
+      <div class="summary-balance summary-streak">
+        ${icon('flame')}
+        <div>
+          <strong>${days} <small>${days === 1 ? 'dia' : 'dias'}</small></strong>
+          <p class="subtext">Sequência</p>
         </div>
       </div>
 
@@ -566,8 +601,9 @@ function taskRow(task) {
       <button
         class="check ${completed ? 'checked' : ''}"
         data-complete="${esc(task.id)}"
-        aria-label="${completed ? 'Concluída' : 'Concluir'}: ${esc(task.name)}"
-        ${completed || !available ? 'disabled' : ''}
+        aria-label="${completed ? 'Desfazer conclusão' : 'Concluir'}: ${esc(task.name)}"
+        aria-pressed="${completed}"
+        ${available ? '' : 'disabled'}
       >
         ${completed ? icon('check') : ''}
       </button>
@@ -1183,7 +1219,25 @@ document.addEventListener('click', (event) => {
       (entry) => entry.id === button.dataset.complete
     );
 
-    if (
+    if (task && done(task) && canComplete(selectedDate)) {
+      // Desfaz um clique por engano, sem deixar o saldo negativo
+      // quando o XP já foi usado em uma recompensa.
+      if (balance() < XP_PER_TASK) {
+        toast('Não dá para desfazer: esse XP já foi usado em uma recompensa.');
+        return;
+      }
+
+      const key = dateKey(selectedDate);
+
+      state.completions = state.completions.filter(
+        (completion) =>
+          !(completion.taskId === task.id && completion.date === key)
+      );
+
+      const saved = persist();
+      render();
+      if (saved) toast('Conclusão desfeita. −20 XP.');
+    } else if (
       task &&
       !done(task) &&
       canComplete(selectedDate) &&
@@ -1422,6 +1476,15 @@ setInterval(() => {
     render();
   }
 }, 30000);
+
+// Funciona offline e pode ser instalado como aplicativo (somente via HTTP/HTTPS).
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {
+      // Sem service worker, o app continua funcionando online.
+    });
+  });
+}
 
 // Atualiza a interface quando outra aba altera os dados.
 window.addEventListener('storage', (event) => {
