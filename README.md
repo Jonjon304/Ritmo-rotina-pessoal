@@ -6,8 +6,57 @@ Aplicativo de rotina semanal feito com HTML, CSS e JavaScript. Os dados ficam no
 
 - `index.html`: estrutura da página e formulários.
 - `style.css`: layout responsivo e temas claro/escuro.
-- `app.js`: tarefas, repetição, conclusões, XP, recompensas e backup.
+- `app.js`: núcleo do app — tarefas, repetição, conclusões, XP, recompensas, backup e a tela Minha rotina.
+- `projetos.js`: módulo de projetos (etapas, checklist, tempo, notas e links).
+- `estudio.js`: cronograma do estúdio (um instrumento por semana) e registro de prática.
+- `aulas.js`: plano de aulas padrão de cada instrumento (só dados, fácil de editar).
 - `sw.js`, `manifest.webmanifest` e `icon.svg`: uso offline e instalação como aplicativo.
+
+Os scripts são carregados nesta ordem no `index.html`: `aulas.js`, `estudio.js`, `projetos.js` e `app.js`. A ordem importa: o `app.js` usa funções definidas nos outros arquivos.
+
+## Projetos
+
+Para qualquer coisa que você queira levar adiante: tirar uma música, um projeto de programação, um estudo, um projeto pessoal ou outro.
+
+- Cada projeto tem **tipo** (Música, Programação, Estudo, Pessoal, Outro), **status** (Ideia, Planejado, Em andamento, Pausado, Concluído), **prioridade**, datas de início e prazo e uma descrição.
+- Ao criar, você pode usar as **etapas sugeridas** do tipo. Exemplo de música: Preparação → Partes dos instrumentos → Ensaio → Pronto para tocar. Tudo pode ser editado depois.
+- Cada etapa tem um **checklist**. Digite no campo “Adicionar item” e pressione Enter para adicionar vários itens seguidos. O progresso do projeto é calculado sozinho.
+- **Cada item concluído vale 20 XP**, uma vez. Reabrir um item devolve os 20 XP, a menos que eles já tenham sido gastos.
+- Itens **com data** aparecem na **Minha rotina** no dia marcado. Se atrasarem, também aparecem hoje, marcados como atrasados. Projetos pausados ou concluídos não colocam itens pendentes na rotina.
+- **Tempo investido**: registre sessões de trabalho (data, minutos e o que fez) e veja o total de horas.
+- **Notas** (salvas ao sair do campo) e **links** (somente endereços `http://` ou `https://`).
+- Projetos criados com os tipos antigos "Sistema" e "Construção" viram "Programação" e "Outro".
+- Concluir o primeiro item muda o projeto de Ideia/Planejado para Em andamento. Quando todos os itens terminam, o app sugere marcar o projeto como concluído.
+
+### Ficha da música
+
+Projetos do tipo **Música** ganham um painel para tirar uma música existente:
+
+- **Artista/versão, tom, BPM, compasso e estrutura** (ex.: Intro – Estrofe – Refrão – Ponte – Final).
+- **Cifra** em fonte monoespaçada: os espaços são mantidos, então os acordes ficam em cima da sílaba certa. Cole do jeito que vem dos sites de cifra.
+- **Transposição** com os botões −½ e +½. A cifra original fica guardada e o app só calcula a versão no novo tom, então voltar ao original é sempre exato. Se você editar a cifra transposta, ela passa a ser a nova original.
+- Uma aba para **cada instrumento** (bateria, baixo, violão, guitarra, teclado e voz) com o que ele faz na música: levada, linha, riffs, timbres, entradas.
+
+## Estúdio
+
+Um cronograma de estudo com **um instrumento por semana**, em ciclo: Bateria → Baixo → Violão → Guitarra → Teclado → Voz.
+
+1. Abra **Estúdio > Montar cronograma**.
+2. Escolha os dias de prática, o período, o horário, a duração e a semana de início.
+3. Ajuste a ordem do ciclo ou desmarque instrumentos que não quer estudar agora.
+
+Como funciona:
+
+- A semana vai de **segunda a domingo**. Em cada dia de prática, a aula aparece na **Minha rotina** e vale **20 XP**.
+- Ao concluir, você registra o **instrumento**, a **aula**, os **minutos**, o **BPM** (opcional) e **observações**.
+- A aula do dia é sempre a **próxima aula não concluída** do plano daquele instrumento. Se quiser repetir uma aula difícil, desmarque “Marcar a aula como concluída” ao registrar.
+- **Trocar instrumento** muda só aquela semana. O ciclo segue normalmente nas próximas.
+- **Pular semana** pausa o ciclo: nenhuma aula aparece, e na semana seguinte o ciclo continua de onde parou.
+- O **plano de aulas** começa com 12 aulas por instrumento (Fundamentos, Técnica e Musicalidade). Você pode editar, reordenar, adicionar, excluir ou restaurar o plano padrão.
+- **Prática extra**: registra um estudo fora do cronograma. Entra no histórico, mas não soma XP.
+- **Repertório da semana**: mostra a parte do instrumento da semana em cada música dos projetos ativos. Na semana de baixo, por exemplo, aparece a linha de baixo de cada música, e um toque abre a ficha da música.
+- O **histórico** mostra o tempo total, o número de sessões e o último BPM por instrumento.
+- Mudar a ordem do ciclo ou a data de início recalcula o cronograma. O histórico de prática não muda.
 
 Todos os arquivos precisam ficar na mesma pasta. Este pacote contém a versão enxuta do layout, com o seletor de arquivo oculto corrigido.
 
@@ -41,6 +90,8 @@ Não envie seu backup pessoal ao repositório. Importe-o dentro do aplicativo.
 
 ## Como os dados funcionam
 
+- Tarefas, aulas do estúdio e itens de projeto ficam todos na lista `completions`. Aulas usam o identificador `studio` e itens de projeto usam `p:<id do item>`. Por isso, todos contam para o XP e para a sequência.
+- Backups antigos (sem projetos ou estúdio) continuam podendo ser importados. O estúdio começa com o plano de aulas padrão.
 - Cada tarefa concluída soma 20 XP, uma vez por ocorrência. Ela pode ser concluída no próprio dia ou no dia seguinte; depois disso, o prazo expira.
 - O calendário mostra ontem, hoje e os próximos sete dias. Conclusões antigas e XP já conquistado permanecem salvos.
 - Clicou por engano? Clique de novo na tarefa concluída para desfazer (−20 XP), dentro do mesmo prazo de conclusão. Não é possível desfazer se esse XP já foi gasto em uma recompensa.

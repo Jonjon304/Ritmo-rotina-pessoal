@@ -30,7 +30,35 @@ const ICONS = {
   upload:
     '<path d="M12 16V3m-4 4 4-4 4 4M4 16v5h16v-5"/>',
   flame:
-    '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5Z"/>'
+    '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5Z"/>',
+  folder:
+    '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z"/>',
+  music:
+    '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  code:
+    '<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',
+  user:
+    '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  book:
+    '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5Zm0 15A1.5 1.5 0 0 0 5.5 21H20"/>',
+  back:
+    '<path d="M15 5 8 12l7 7"/>',
+  up:
+    '<path d="m6 15 6-6 6 6"/>',
+  down:
+    '<path d="m6 9 6 6 6-6"/>',
+  link:
+    '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  calendar:
+    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',
+  trash:
+    '<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  swap:
+    '<path d="M7 4 3 8l4 4M3 8h14m0 12 4-4-4-4m4 4H7"/>',
+  skip:
+    '<path d="m5 5 9 7-9 7Z"/><path d="M19 5v14"/>',
+  note:
+    '<path d="M5 3h10l4 4v14H5Z"/><path d="M14 3v5h5M9 13h6m-6 4h4"/>'
 };
 
 const icon = (name) => `
@@ -97,6 +125,55 @@ const uid = () =>
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+// Converte "AAAA-MM-DD" em data ao meio-dia (evita problemas de fuso).
+const parseKey = (key) => new Date(key + 'T12:00:00');
+
+function addDays(date, amount) {
+  const copy = new Date(date);
+  copy.setHours(12, 0, 0, 0);
+  copy.setDate(copy.getDate() + amount);
+  return copy;
+}
+
+// Segunda-feira da semana da data informada.
+function weekStart(date) {
+  const copy = new Date(date);
+  copy.setHours(12, 0, 0, 0);
+  copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7));
+  return copy;
+}
+
+// Funções de limpeza usadas ao ler dados salvos ou importados:
+// tudo que vier em formato inesperado vira um valor padrão seguro.
+const cleanText = (value, max) =>
+  typeof value === 'string' ? value.slice(0, max) : '';
+const cleanChoice = (value, options, fallback) =>
+  typeof value === 'string' && Object.hasOwn(options, value) ? value : fallback;
+const cleanKey = (value) => (validDateKey(value) ? value : '');
+const cleanId = (value) =>
+  typeof value === 'string' && value.length > 0 && value.length <= 100
+    ? value
+    : uid();
+const cleanInt = (value, min, max, fallback) =>
+  Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+
+// Gera ids sem repetição ao limpar uma lista (troca ids repetidos por novos).
+function idFactory() {
+  const used = new Set();
+  return (value) => {
+    let id = cleanId(value);
+    while (used.has(id)) id = uid();
+    used.add(id);
+    return id;
+  };
+}
+
+// Ex.: 45 → "45 min", 90 → "1h30", 120 → "2h".
+const formatDuration = (minutes) =>
+  minutes >= 60
+    ? `${Math.floor(minutes / 60)}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
+    : `${minutes} min`;
+
 // Novas instalações começam sem tarefas ou recompensas de exemplo.
 // O tema inicial acompanha a preferência do sistema.
 const createInitialState = () => ({
@@ -108,7 +185,9 @@ const createInitialState = () => ({
   tasks: [],
   rewards: [],
   completions: [],
-  redemptions: []
+  redemptions: [],
+  projects: [],
+  studio: defaultStudio()
 });
 
 // Verifica datas de calendário sem depender da interpretação de Date.parse.
@@ -131,7 +210,13 @@ function isValidData(data, { strictDates = false } = {}) {
     !['light', 'dark'].includes(data.theme) ||
     !['tasks', 'rewards', 'completions', 'redemptions'].every(
       (key) => Array.isArray(data[key]) && data[key].length <= 100000
-    )
+    ) ||
+    // Projetos e estúdio são opcionais (backups antigos não têm).
+    // O conteúdo deles é limpo campo a campo em migrateState.
+    (data.projects !== undefined &&
+      !(Array.isArray(data.projects) && data.projects.length <= 1000)) ||
+    (data.studio !== undefined &&
+      !(data.studio && typeof data.studio === 'object' && !Array.isArray(data.studio)))
   ) {
     return false;
   }
@@ -234,8 +319,40 @@ function migrateState(data) {
   return {
     ...data,
     routineRevision: 2,
-    tasks: data.tasks.map((task) => migrateTask(task, data.completions))
+    tasks: data.tasks.map((task) => migrateTask(task, data.completions)),
+    projects: sanitizeProjects(data.projects),
+    studio: sanitizeStudio(data.studio)
   };
+}
+
+// Índice das conclusões ("id|data"), montado uma vez e reaproveitado.
+// Sem ele, cada consulta percorria a lista inteira (lento com anos de histórico).
+// É refeito quando a lista é trocada (filter) ou muda de tamanho (push).
+let completionIndex = { source: null, length: -1, keys: new Set() };
+
+function completionKeys() {
+  if (
+    completionIndex.source !== state.completions ||
+    completionIndex.length !== state.completions.length
+  ) {
+    completionIndex = {
+      source: state.completions,
+      length: state.completions.length,
+      keys: new Set(state.completions.map((c) => c.taskId + '|' + c.date))
+    };
+  }
+  return completionIndex.keys;
+}
+
+// Conclusões de qualquer origem (tarefa, aula do estúdio ou item de projeto).
+function hasCompletion(taskId, key) {
+  return completionKeys().has(taskId + '|' + key);
+}
+
+function removeCompletion(taskId, key) {
+  state.completions = state.completions.filter(
+    (completion) => !(completion.taskId === taskId && completion.date === key)
+  );
 }
 
 // Carrega os dados do navegador.
@@ -331,11 +448,7 @@ function tasksFor(date) {
 }
 
 function done(task, date = selectedDate) {
-  return state.completions.some(
-    (completion) =>
-      completion.taskId === task.id &&
-      completion.date === dateKey(date)
-  );
+  return hasCompletion(task.id, dateKey(date));
 }
 
 function toast(message) {
@@ -414,12 +527,36 @@ function fmtDate(date, options) {
   return new Intl.DateTimeFormat('pt-BR', options).format(date);
 }
 
+// Ex.: "05 dez".
+function shortDate(date) {
+  return fmtDate(date, { day: '2-digit', month: 'short' }).replace('.', '').replace(' de ', ' ');
+}
+
+// Limite de itens de projeto na rotina; o restante fica a um toque, em Projetos.
+const ROUTINE_PROJECT_LIMIT = 12;
+
+// Itens do dia: tarefas, aula do estúdio e itens de projeto com data.
+function dayItems(date) {
+  const tasks = tasksFor(date);
+  const studio = studioEntry(date);
+  const projectItems = projectEntriesFor(date);
+
+  const total = tasks.length + (studio ? 1 : 0) + projectItems.length;
+  const completed =
+    tasks.filter((task) => done(task, date)).length +
+    (studio?.done ? 1 : 0) +
+    projectItems.filter((entry) => entry.done).length;
+
+  return { tasks, studio, projectItems, total, completed };
+}
+
 // Tela da rotina.
 function routine() {
-  const list = tasksFor(selectedDate);
-  const completed = list.filter((task) => done(task)).length;
-  const percentage = list.length
-    ? Math.round((completed / list.length) * 100)
+  const day = dayItems(selectedDate);
+  const list = day.tasks;
+  const completed = day.completed;
+  const percentage = day.total
+    ? Math.round((completed / day.total) * 100)
     : 0;
 
   const xp = balance();
@@ -427,9 +564,8 @@ function routine() {
   const week = visibleDates();
   const isToday = dateKey(selectedDate) === dateKey(today());
   const isYesterday = dateKey(selectedDate) === dateKey(week[0]);
-  const pendingYesterday = tasksFor(week[0]).filter(
-    (task) => !done(task, week[0])
-  ).length;
+  const yesterday = dayItems(week[0]);
+  const pendingYesterday = yesterday.total - yesterday.completed;
 
   const dateLabel = fmtDate(selectedDate, {
     weekday: 'long',
@@ -450,7 +586,7 @@ function routine() {
     <section class="day-summary" aria-label="Resumo do dia">
       <div class="summary-progress">
         <div>
-          <strong>${completed} de ${list.length} tarefas concluídas</strong>
+          <strong>${completed} de ${day.total} ${day.total === 1 ? 'item concluído' : 'itens concluídos'}</strong>
           <span>${percentage}% do dia</span>
         </div>
 
@@ -537,7 +673,7 @@ function routine() {
         : !isToday
           ? '<p class="date-notice">Você pode planejar a rotina. A conclusão fica disponível no dia da tarefa e no dia seguinte.</p>'
           : pendingYesterday
-            ? `<p class="date-notice">${pendingYesterday} ${pendingYesterday === 1 ? 'tarefa de ontem ainda pode ser concluída' : 'tarefas de ontem ainda podem ser concluídas'} hoje.</p>`
+            ? `<p class="date-notice">${pendingYesterday} ${pendingYesterday === 1 ? 'item de ontem ainda pode ser concluído' : 'itens de ontem ainda podem ser concluídos'} hoje.</p>`
             : ''
     }
 
@@ -549,6 +685,11 @@ function routine() {
             .sort((a, b) =>
               (a.time || '99:99').localeCompare(b.time || '99:99')
             );
+          const studioHere = day.studio && day.studio.period === key;
+          const rows =
+            (studioHere ? studioRow(day.studio) : '') +
+            items.map(taskRow).join('');
+          const count = items.length + (studioHere ? 1 : 0);
 
           return `
             <section
@@ -559,7 +700,7 @@ function routine() {
                 <div class="period-title">
                   <span class="${className}">${icon(iconName)}</span>
                   ${name}
-                  <span class="period-count">${items.length}</span>
+                  <span class="period-count">${count}</span>
                 </div>
 
                 <button
@@ -573,11 +714,7 @@ function routine() {
               </div>
 
               <div class="task-list">
-                ${
-                  items.length
-                    ? items.map(taskRow).join('')
-                    : '<div class="empty">Nenhuma tarefa.</div>'
-                }
+                ${rows || '<div class="empty">Nenhuma tarefa.</div>'}
               </div>
             </section>
           `;
@@ -585,8 +722,34 @@ function routine() {
         .join('')}
     </div>
 
+    ${
+      day.projectItems.length
+        ? `
+          <section class="routine-projects" aria-label="Itens de projetos">
+            <div class="period-heading">
+              <div class="period-title">
+                <span class="project-color">${icon('folder')}</span>
+                Projetos
+                <span class="period-count">${day.projectItems.length}</span>
+              </div>
+            </div>
+            <div class="task-list">
+              ${day.projectItems.slice(0, ROUTINE_PROJECT_LIMIT).map(projectItemRow).join('')}
+              ${
+                day.projectItems.length > ROUTINE_PROJECT_LIMIT
+                  ? `<button class="more-items" data-page="projetos">
+                      Mais ${day.projectItems.length - ROUTINE_PROJECT_LIMIT} itens nos seus projetos →
+                    </button>`
+                  : ''
+              }
+            </div>
+          </section>
+        `
+        : ''
+    }
+
     <p class="routine-hint">
-      20 XP por tarefa concluída · 1.000 XP por recompensa
+      20 XP por tarefa, aula ou item de projeto concluído · 1.000 XP por recompensa
     </p>
   `
   );
@@ -784,7 +947,7 @@ function settings() {
         <h2>Backup dos dados</h2>
 
         <p class="subtext">
-          Tarefas, XP e recompensas ficam salvos neste navegador.
+          Tarefas, projetos, estúdio, XP e recompensas ficam salvos neste navegador.
         </p>
 
         <div class="backup-actions">
@@ -822,12 +985,60 @@ function render() {
     button.classList.toggle('active', button.dataset.page === page);
   });
 
-  $('#main').innerHTML =
-    page === 'rotina'
-      ? routine()
-      : page === 'recompensas'
-        ? rewards()
-        : settings();
+  const pages = {
+    rotina: routine,
+    projetos: projectsPage,
+    estudio: studioPage,
+    recompensas: rewards,
+    configuracoes: settings
+  };
+
+  $('#main').innerHTML = (pages[page] || routine)();
+}
+
+// Formulário genérico, usado pelos módulos de projetos e estúdio.
+// config: { eyebrow, title, body, submitLabel, onSubmit(form, element),
+//           onOpen(element), onDelete() }
+// onSubmit devolve false para manter o formulário aberto (ex.: erro de validação).
+function openForm(config) {
+  editing = { form: config };
+  $('#editor').classList.toggle('wide', Boolean(config.wide));
+
+  $('#modal-eyebrow').textContent = config.eyebrow || '';
+  $('#modal-title').textContent = config.title;
+  $('#form-fields').innerHTML = config.body;
+  $('#editor-submit').textContent = config.submitLabel || 'Salvar';
+
+  $('.delete-button')?.remove();
+
+  if (config.onDelete) {
+    const button = document.createElement('button');
+
+    button.type = 'button';
+    button.className = 'delete-button';
+    button.textContent = config.deleteLabel || 'Excluir';
+
+    button.addEventListener('click', () => {
+      $('#editor').close();
+      config.onDelete();
+    });
+
+    $('.modal-actions').prepend(button);
+  }
+
+  // onOpen deve adicionar ouvintes só em elementos de #form-fields,
+  // que são recriados a cada abertura (o <form> em si é permanente).
+  config.onOpen?.($('#editor-form'));
+  $('#editor').showModal();
+  $('#form-fields').querySelector('input:not([type=checkbox]),select,textarea')?.focus();
+}
+
+// Salva e atualiza a tela, mostrando a mensagem só se o salvamento funcionou.
+function commit(message) {
+  const saved = persist();
+  render();
+  if (saved && message) toast(message);
+  return saved;
 }
 
 // Formulário de criação e edição.
@@ -843,6 +1054,9 @@ function openEditor(kind, id = null, period = 'manha') {
   if (id && !item) return;
 
   editing = { kind, id };
+
+  $('#editor').classList.remove('wide');
+  $('#editor-submit').textContent = 'Salvar';
 
   $('#modal-eyebrow').textContent =
     isTask ? 'SUA ROTINA' : 'SUA MOTIVAÇÃO';
@@ -1048,6 +1262,7 @@ function openEditor(kind, id = null, period = 'manha') {
   }
 
   $('#editor').showModal();
+  $('#item-name').focus();
 }
 
 function askConfirm(title, description, action) {
@@ -1063,6 +1278,14 @@ $('#editor-form').addEventListener('submit', (event) => {
   event.preventDefault();
 
   const form = new FormData(event.target);
+
+  if (editing?.form) {
+    if (editing.form.onSubmit(form, event.target) !== false) {
+      $('#editor').close();
+    }
+    return;
+  }
+
   const name = form.get('name').trim();
 
   if (!name) {
@@ -1149,9 +1372,13 @@ $('#editor-form').addEventListener('submit', (event) => {
   }
 });
 
-$('#editor-form').addEventListener('input', () => {
-  $('#item-name').setCustomValidity('');
-  $('#item-date')?.setCustomValidity('');
+// Qualquer alteração limpa os avisos de validação do formulário inteiro.
+// Assim, um aviso em um campo (ex.: prazo antes do início) some quando
+// você corrige outro campo relacionado (ex.: o início).
+$('#editor-form').addEventListener('input', (event) => {
+  event.currentTarget
+    .querySelectorAll('input,select,textarea')
+    .forEach((field) => field.setCustomValidity(''));
 });
 
 document.querySelectorAll('.close-modal').forEach((button) => {
@@ -1375,7 +1602,10 @@ function cleanBackup(data) {
     redemptions: data.redemptions.map((redemption) => ({
       name: redemption.name,
       date: redemption.date
-    }))
+    })),
+
+    projects: sanitizeProjects(data.projects),
+    studio: sanitizeStudio(data.studio)
   };
 }
 
@@ -1413,7 +1643,7 @@ $('#import-file').addEventListener('change', async (event) => {
       'Importar backup?',
       `${file.name}\n${clean.tasks.length} tarefas · ${
         clean.rewards.length
-      } recompensas · ${xp.toLocaleString(
+      } recompensas · ${clean.projects.length} projetos · ${xp.toLocaleString(
         'pt-BR'
       )} XP\n\nEste backup substituirá os dados atuais. Exporte antes se quiser mantê-los.`,
       () => {
