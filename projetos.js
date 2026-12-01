@@ -111,13 +111,7 @@ function safeUrl(value) {
 function sanitizeProjects(raw) {
   if (!Array.isArray(raw)) return [];
 
-  const usedIds = new Set();
-  const freshId = (value) => {
-    let id = cleanId(value);
-    while (usedIds.has(id)) id = uid();
-    usedIds.add(id);
-    return id;
-  };
+  const freshId = idFactory();
   const named = (max) => (entry) =>
     entry && typeof entry === 'object' && cleanText(entry.name, max).trim();
 
@@ -194,16 +188,23 @@ const hasMusicInfo = (music) =>
   );
 
 // Mapa: id do item -> data em que foi concluído.
+// Reaproveitado enquanto a lista de conclusões não muda (mesma regra do índice).
+let doneMapCache = { source: null, length: -1, map: new Map() };
+
 function projectDoneMap() {
-  const map = new Map();
+  if (doneMapCache.source !== state.completions || doneMapCache.length !== state.completions.length) {
+    const map = new Map();
 
-  state.completions.forEach((completion) => {
-    if (completion.taskId.startsWith('p:')) {
-      map.set(completion.taskId.slice(2), completion.date);
-    }
-  });
+    state.completions.forEach((completion) => {
+      if (completion.taskId.startsWith('p:')) {
+        map.set(completion.taskId.slice(2), completion.date);
+      }
+    });
 
-  return map;
+    doneMapCache = { source: state.completions, length: state.completions.length, map };
+  }
+
+  return doneMapCache.map;
 }
 
 function projectStats(project, doneMap = projectDoneMap()) {
@@ -234,11 +235,6 @@ function findItem(itemId) {
 
 const currentProject = () =>
   state.projects.find((project) => project.id === openProjectId) || null;
-
-const formatHours = (minutes) =>
-  minutes >= 60
-    ? `${Math.floor(minutes / 60)}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
-    : `${minutes} min`;
 
 // ---------- Integração com a rotina ----------
 
@@ -397,7 +393,7 @@ function projectsPage() {
     <section class="stat-strip" aria-label="Resumo dos projetos">
       <div><strong>${inProgress}</strong><span>em andamento</span></div>
       <div><strong>${itemsDone}<small>/${itemsTotal}</small></strong><span>itens concluídos</span></div>
-      <div><strong>${formatHours(minutes)}</strong><span>registradas</span></div>
+      <div><strong>${formatDuration(minutes)}</strong><span>registradas</span></div>
     </section>
 
     <div class="project-toolbar">
@@ -512,7 +508,7 @@ function projectDetail(project) {
           <div class="overview-stats">
             <div><strong>${stats.percentage}%</strong><span>concluído</span></div>
             <div><strong>${stats.done}/${stats.total}</strong><span>itens</span></div>
-            <div><strong>${formatHours(stats.minutes)}</strong><span>registradas</span></div>
+            <div><strong>${formatDuration(stats.minutes)}</strong><span>registradas</span></div>
             <div>
               <strong class="${late ? 'overdue' : ''}">${project.deadline ? shortDate(parseKey(project.deadline)) : '—'}</strong>
               <span>prazo${late ? ' vencido' : ''}</span>
@@ -554,7 +550,7 @@ function projectDetail(project) {
             <h2>Tempo investido</h2>
             <button class="text-button" data-proj="session-new">${icon('plus')}Registrar</button>
           </div>
-          <p class="side-total">${formatHours(stats.minutes)} <span class="subtext">em ${sessions.length} ${sessions.length === 1 ? 'sessão' : 'sessões'}</span></p>
+          <p class="side-total">${formatDuration(stats.minutes)} <span class="subtext">em ${sessions.length} ${sessions.length === 1 ? 'sessão' : 'sessões'}</span></p>
           ${
             sessions.length
               ? `<div class="session-list">
@@ -565,7 +561,7 @@ function projectDetail(project) {
                       <button class="session-row" data-proj-session="${esc(session.id)}" aria-label="Editar sessão de ${shortDate(parseKey(session.date))}">
                         <span class="session-date">${shortDate(parseKey(session.date))}</span>
                         <span class="session-notes">${esc(session.notes || 'Sem anotação')}</span>
-                        <strong>${formatHours(session.minutes)}</strong>
+                        <strong>${formatDuration(session.minutes)}</strong>
                       </button>
                     `
                     )
@@ -1170,7 +1166,7 @@ function openSessionForm(project, session = null) {
         project.sessions.push({ id: uid(), ...data });
       }
 
-      commit(current ? 'Sessão atualizada.' : `${formatHours(data.minutes)} registradas.`);
+      commit(current ? 'Sessão atualizada.' : `${formatDuration(data.minutes)} registradas.`);
     },
     onDelete: session
       ? () => {

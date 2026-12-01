@@ -835,7 +835,7 @@ textarea {
 
 .field-grid {
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:13px
 }
 
@@ -1634,6 +1634,14 @@ body.dark {
   min-width:0
 }
 
+/* Sem isto, um bloco da grade cresce até a largura do conteúdo
+   (ex.: uma linha de cifra comprida) e estoura a tela. */
+.project-main>*,
+.project-side>*,
+.studio-hero>* {
+  min-width:0
+}
+
 .overview-stats {
   display:grid;
   grid-template-columns:repeat(4,1fr);
@@ -1815,7 +1823,7 @@ body.dark {
 
 .session-row {
   display:grid;
-  grid-template-columns:50px 1fr auto;
+  grid-template-columns:50px minmax(0,1fr) auto;
   align-items:center;
   gap:8px;
   border:0;
@@ -2288,6 +2296,50 @@ body.dark {
   cursor:pointer
 }
 
+/* Área de toque maior para as caixinhas de concluir, sem mudar o visual. */
+.check {
+  position:relative
+}
+
+.check::after {
+  content:'';
+  position:absolute;
+  inset:-11px
+}
+
+/* Em telas de toque ou estreitas, botões pequenos ganham tamanho mínimo confortável. */
+@media (pointer:coarse), (max-width:650px) {
+  .icon-button {
+    min-width:36px;
+    min-height:36px
+  }
+  .text-button,
+  .panel-head .text-button {
+    padding:8px 4px
+  }
+}
+
+.modal-heading .icon-button {
+  flex-shrink:0
+}
+
+.more-items {
+  display:block;
+  width:100%;
+  padding:14px 12px;
+  border:0;
+  border-top:1px solid var(--border);
+  background:transparent;
+  color:var(--accent);
+  font-size:12px;
+  font-weight:550;
+  text-align:left
+}
+
+.more-items:hover {
+  background:var(--accent-soft)
+}
+
 /* Ficha da música. */
 dialog.wide {
   width:760px
@@ -2308,7 +2360,7 @@ dialog.wide {
 }
 
 .music-grid {
-  grid-template-columns:2fr 1fr 1fr 1fr
+  grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))
 }
 
 .music-facts {
@@ -2531,7 +2583,7 @@ dialog.wide {
     display:none
   }
   .music-grid {
-    grid-template-columns:1fr 1fr
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)
   }
   .music-grid>div:first-child {
     grid-column:1/-1

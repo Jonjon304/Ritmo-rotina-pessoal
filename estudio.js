@@ -89,14 +89,7 @@ function sanitizeStudio(raw) {
       });
   }
 
-  const usedIds = new Set();
-  const freshId = (value) => {
-    let id = cleanId(value);
-    while (usedIds.has(id)) id = uid();
-    usedIds.add(id);
-    return id;
-  };
-
+  const freshId = idFactory();
   const lessons = {};
 
   INSTRUMENT_IDS.forEach((instrument) => {
@@ -644,8 +637,6 @@ function studioLessons() {
 
 function studioHistory() {
   const studio = state.studio;
-  const formatMinutes = (total) =>
-    total >= 60 ? `${Math.floor(total / 60)}h${String(total % 60).padStart(2, '0')}` : `${total} min`;
 
   const stats = studio.order
     .map((id) => {
@@ -656,7 +647,7 @@ function studioHistory() {
       return `
         <div class="stat-card" ${instStyle(id)}>
           <p class="stat-name"><span class="chip-dot"></span>${INSTRUMENTS[id]}</p>
-          <strong>${formatMinutes(minutes)}</strong>
+          <strong>${formatDuration(minutes)}</strong>
           <p class="subtext">${logs.length} ${logs.length === 1 ? 'sessão' : 'sessões'}${lastBpm ? ` · ${lastBpm} BPM` : ''}</p>
         </div>
       `;

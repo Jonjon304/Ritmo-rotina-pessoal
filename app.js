@@ -157,6 +157,23 @@ const cleanId = (value) =>
 const cleanInt = (value, min, max, fallback) =>
   Number.isInteger(value) && value >= min && value <= max ? value : fallback;
 
+// Gera ids sem repetição ao limpar uma lista (troca ids repetidos por novos).
+function idFactory() {
+  const used = new Set();
+  return (value) => {
+    let id = cleanId(value);
+    while (used.has(id)) id = uid();
+    used.add(id);
+    return id;
+  };
+}
+
+// Ex.: 45 → "45 min", 90 → "1h30", 120 → "2h".
+const formatDuration = (minutes) =>
+  minutes >= 60
+    ? `${Math.floor(minutes / 60)}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
+    : `${minutes} min`;
+
 // Novas instalações começam sem tarefas ou recompensas de exemplo.
 // O tema inicial acompanha a preferência do sistema.
 const createInitialState = () => ({
@@ -308,11 +325,28 @@ function migrateState(data) {
   };
 }
 
+// Índice das conclusões ("id|data"), montado uma vez e reaproveitado.
+// Sem ele, cada consulta percorria a lista inteira (lento com anos de histórico).
+// É refeito quando a lista é trocada (filter) ou muda de tamanho (push).
+let completionIndex = { source: null, length: -1, keys: new Set() };
+
+function completionKeys() {
+  if (
+    completionIndex.source !== state.completions ||
+    completionIndex.length !== state.completions.length
+  ) {
+    completionIndex = {
+      source: state.completions,
+      length: state.completions.length,
+      keys: new Set(state.completions.map((c) => c.taskId + '|' + c.date))
+    };
+  }
+  return completionIndex.keys;
+}
+
 // Conclusões de qualquer origem (tarefa, aula do estúdio ou item de projeto).
 function hasCompletion(taskId, key) {
-  return state.completions.some(
-    (completion) => completion.taskId === taskId && completion.date === key
-  );
+  return completionKeys().has(taskId + '|' + key);
 }
 
 function removeCompletion(taskId, key) {
@@ -414,11 +448,7 @@ function tasksFor(date) {
 }
 
 function done(task, date = selectedDate) {
-  return state.completions.some(
-    (completion) =>
-      completion.taskId === task.id &&
-      completion.date === dateKey(date)
-  );
+  return hasCompletion(task.id, dateKey(date));
 }
 
 function toast(message) {
@@ -501,6 +531,9 @@ function fmtDate(date, options) {
 function shortDate(date) {
   return fmtDate(date, { day: '2-digit', month: 'short' }).replace('.', '').replace(' de ', ' ');
 }
+
+// Limite de itens de projeto na rotina; o restante fica a um toque, em Projetos.
+const ROUTINE_PROJECT_LIMIT = 12;
 
 // Itens do dia: tarefas, aula do estúdio e itens de projeto com data.
 function dayItems(date) {
@@ -701,7 +734,14 @@ function routine() {
               </div>
             </div>
             <div class="task-list">
-              ${day.projectItems.map(projectItemRow).join('')}
+              ${day.projectItems.slice(0, ROUTINE_PROJECT_LIMIT).map(projectItemRow).join('')}
+              ${
+                day.projectItems.length > ROUTINE_PROJECT_LIMIT
+                  ? `<button class="more-items" data-page="projetos">
+                      Mais ${day.projectItems.length - ROUTINE_PROJECT_LIMIT} itens nos seus projetos →
+                    </button>`
+                  : ''
+              }
             </div>
           </section>
         `
