@@ -37,8 +37,8 @@ const ICONS = {
     '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   code:
     '<path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/>',
-  hammer:
-    '<path d="m14 7-9.5 9.5a2.1 2.1 0 0 0 3 3L17 10"/><path d="m12 5 3-3 7 7-3 3-2-2-2 2-3-3 2-2Z"/>',
+  user:
+    '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   book:
     '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5Zm0 15A1.5 1.5 0 0 0 5.5 21H20"/>',
   back:
@@ -962,6 +962,7 @@ function render() {
 // onSubmit devolve false para manter o formulário aberto (ex.: erro de validação).
 function openForm(config) {
   editing = { form: config };
+  $('#editor').classList.toggle('wide', Boolean(config.wide));
 
   $('#modal-eyebrow').textContent = config.eyebrow || '';
   $('#modal-title').textContent = config.title;
@@ -1014,6 +1015,7 @@ function openEditor(kind, id = null, period = 'manha') {
 
   editing = { kind, id };
 
+  $('#editor').classList.remove('wide');
   $('#editor-submit').textContent = 'Salvar';
 
   $('#modal-eyebrow').textContent =

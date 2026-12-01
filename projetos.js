@@ -1,12 +1,19 @@
 'use strict';
 
 // ===================================================================
-// Projetos: músicas, sistemas, construções, estudos e outros.
+// Projetos: músicas, programação, estudos, projetos pessoais e outros.
 //
 // Estrutura de um projeto:
 //   { id, name, type, status, priority, description, start, deadline,
 //     created, notes, stages: [{ id, name, due, items: [{ id, name, due }] }],
-//     sessions: [{ id, date, minutes, notes }], links: [{ id, label, url }] }
+//     sessions: [{ id, date, minutes, notes }], links: [{ id, label, url }],
+//     music: { artist, key, bpm, meter, structure, chords, transpose,
+//              parts: { bateria, ... } } }
+//
+// "music" é a ficha de uma música para tocar: cifra, tom, estrutura e o que
+// cada instrumento faz. Aparece nos projetos do tipo Música e no Estúdio.
+// A cifra é guardada no tom original; "transpose" guarda só quantos semitons
+// mostrar acima/abaixo. Assim, voltar ao tom original é sempre exato.
 //
 // Um item concluído é registrado em state.completions com taskId "p:<id do item>".
 // Assim ele soma 20 XP e entra na sequência, igual às tarefas.
@@ -15,11 +22,14 @@
 
 const PROJECT_TYPES = {
   musica: ['Música', 'music'],
-  sistema: ['Sistema', 'code'],
-  construcao: ['Construção', 'hammer'],
+  programacao: ['Programação', 'code'],
   estudo: ['Estudo', 'book'],
+  pessoal: ['Pessoal', 'user'],
   outro: ['Outro', 'folder']
 };
+
+// Tipos de versões anteriores convertidos para os atuais.
+const LEGACY_TYPES = { sistema: 'programacao', construcao: 'outro' };
 
 const PROJECT_STATUS = {
   ideia: 'Ideia',
@@ -35,33 +45,30 @@ const ACTIVE_STATUS = ['ideia', 'planejado', 'andamento'];
 
 // Etapas sugeridas ao criar um projeto de cada tipo.
 const PROJECT_TEMPLATES = {
+  // Tirar uma música existente para tocar (sozinho ou com a banda).
   musica: [
-    ['Composição', ['Definir tema e referências', 'Escrever a letra', 'Criar a melodia', 'Definir harmonia e cifra']],
-    ['Arranjo', ['Definir tom e BPM', 'Montar a estrutura (intro, estrofe, refrão…)', 'Escolher os instrumentos', 'Criar as partes de cada instrumento']],
-    ['Pré-produção', ['Gravar uma guia (voz e violão)', 'Preparar o click e o projeto na DAW']],
-    ['Gravação', ['Gravar bateria', 'Gravar baixo', 'Gravar guitarra/violão', 'Gravar teclado', 'Gravar voz principal', 'Gravar vozes de apoio']],
-    ['Edição e mixagem', ['Editar e alinhar as gravações', 'Mixar (volume, EQ, compressão)', 'Ouvir no fone, na caixa e no celular']],
-    ['Finalização', ['Masterizar', 'Criar a capa', 'Publicar']]
+    ['Preparação', ['Ouvir a versão de referência', 'Definir tom e BPM', 'Mapear a estrutura (intro, estrofe, refrão…)', 'Escrever ou conferir a cifra']],
+    ['Partes dos instrumentos', ['Bateria: levada e viradas', 'Baixo: linha e passagens', 'Violão: batida ou dedilhado', 'Guitarra: riffs e camadas', 'Teclado: base e timbres', 'Voz: melodia e segunda voz']],
+    ['Ensaio', ['Tocar cada parte com metrônomo', 'Tocar junto da gravação do início ao fim', 'Ensaio com a banda']],
+    ['Pronto para tocar', ['Ajustar dinâmica, entradas e final', 'Gravar um ensaio e ouvir']]
   ],
-  sistema: [
+  programacao: [
     ['Planejamento', ['Descrever o problema e o público', 'Listar requisitos e regras de negócio', 'Definir o escopo da primeira versão (MVP)']],
     ['Design', ['Modelar os dados (entidades e relações)', 'Desenhar as telas ou o protótipo', 'Escolher as tecnologias']],
     ['Desenvolvimento', ['Criar o repositório e a estrutura de pastas', 'Implementar o backend', 'Implementar o frontend', 'Integrar frontend e backend']],
     ['Testes', ['Testar os fluxos principais', 'Corrigir os bugs encontrados']],
     ['Publicação', ['Fazer o deploy', 'Escrever o README e a documentação']]
   ],
-  construcao: [
-    ['Planejamento', ['Definir o que será construído e as medidas', 'Fazer o desenho ou esquema', 'Levantar o orçamento']],
-    ['Materiais', ['Listar materiais e ferramentas', 'Comprar o que falta']],
-    ['Execução', ['Preparar o local', 'Montar a estrutura principal', 'Fazer instalações e ajustes']],
-    ['Acabamento e testes', ['Fazer o acabamento', 'Testar e corrigir problemas']],
-    ['Entrega', ['Limpar e organizar', 'Registrar fotos e anotações']]
-  ],
   estudo: [
     ['Preparação', ['Definir o objetivo', 'Escolher o material (curso, livro, vídeos)', 'Montar o cronograma']],
     ['Estudo', ['Estudar a teoria', 'Fazer exercícios práticos']],
     ['Prática', ['Construir um mini projeto', 'Revisar os pontos fracos']],
     ['Conclusão', ['Fazer uma revisão geral', 'Registrar o que aprendi']]
+  ],
+  pessoal: [
+    ['Planejamento', ['Definir o objetivo e o resultado esperado', 'Listar os passos', 'Levantar o que é preciso (tempo, dinheiro, materiais)']],
+    ['Execução', ['Dar o primeiro passo', 'Revisar o andamento toda semana']],
+    ['Conclusão', ['Revisar o resultado', 'Registrar o que aprendi']]
   ],
   outro: [
     ['Planejamento', ['Definir o objetivo', 'Listar os passos']],
@@ -83,6 +90,7 @@ const PROJECT_FILTERS = {
 let openProjectId = null;
 let projectFilter = 'ativos';
 let projectTypeFilter = 'todos';
+let musicTab = 'cifra'; // aba aberta no painel da música: 'cifra' ou um instrumento
 
 const itemTaskId = (itemId) => 'p:' + itemId;
 const cleanList = (value, max) => (Array.isArray(value) ? value.slice(0, max) : []);
@@ -119,7 +127,7 @@ function sanitizeProjects(raw) {
     .map((project) => ({
       id: freshId(project.id),
       name: cleanText(project.name, 120).trim(),
-      type: cleanChoice(project.type, PROJECT_TYPES, 'outro'),
+      type: cleanChoice(LEGACY_TYPES[project.type] || project.type, PROJECT_TYPES, 'outro'),
       status: cleanChoice(project.status, PROJECT_STATUS, 'planejado'),
       priority: cleanChoice(project.priority, PROJECT_PRIORITY, 'media'),
       description: cleanText(project.description, 2000),
@@ -155,9 +163,35 @@ function sanitizeProjects(raw) {
           id: freshId(link.id),
           label: cleanText(link.label, 120),
           url: link.url
-        }))
+        })),
+      music: sanitizeMusic(project.music)
     }));
 }
+
+// Ficha da música: textos livres com tamanho limitado.
+function sanitizeMusic(raw) {
+  const music = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const parts = music.parts && typeof music.parts === 'object' ? music.parts : {};
+
+  return {
+    artist: cleanText(music.artist, 120),
+    key: cleanText(music.key, 20),
+    bpm: cleanInt(music.bpm, 20, 400, 0),
+    meter: cleanText(music.meter, 10),
+    structure: cleanText(music.structure, 500),
+    chords: cleanText(music.chords, 30000),
+    transpose: cleanInt(music.transpose, -11, 11, 0),
+    parts: Object.fromEntries(
+      INSTRUMENT_IDS.map((id) => [id, cleanText(parts[id], 3000)])
+    )
+  };
+}
+
+const hasMusicInfo = (music) =>
+  Boolean(
+    music.artist || music.key || music.bpm || music.meter || music.structure ||
+    music.chords || Object.values(music.parts).some(Boolean)
+  );
 
 // Mapa: id do item -> data em que foi concluído.
 function projectDoneMap() {
@@ -356,7 +390,7 @@ function projectsPage() {
     heading(
       '',
       'Projetos',
-      'Músicas, sistemas, construções e tudo que você está criando.',
+      'Músicas para tocar, programação, estudos e projetos pessoais.',
       `<button class="button primary" data-proj="new">${icon('plus')}Novo projeto</button>`
     ) +
     `
@@ -416,7 +450,12 @@ function projectCard(project, doneMap) {
       </span>
 
       <span class="project-card-name">${esc(project.name)}</span>
-      <span class="subtext">${typeName} · Prioridade ${PROJECT_PRIORITY[project.priority].toLowerCase()}</span>
+      <span class="subtext">${[
+        typeName,
+        project.music.key && `Tom ${esc(shownKey(project.music))}`,
+        project.music.bpm && `${project.music.bpm} BPM`,
+        `Prioridade ${PROJECT_PRIORITY[project.priority].toLowerCase()}`
+      ].filter(Boolean).join(' · ')}</span>
 
       <span class="progress"><span style="width:${stats.percentage}%"></span></span>
 
@@ -490,6 +529,8 @@ function projectDetail(project) {
             ${project.start ? `Início: ${shortDate(parseKey(project.start))} · ` : ''}Criado em ${shortDate(parseKey(project.created))}
           </p>
         </section>
+
+        ${project.type === 'musica' || hasMusicInfo(project.music) ? musicPanel(project) : ''}
 
         <div class="section-row">
           <h2>Etapas</h2>
@@ -567,6 +608,221 @@ function projectDetail(project) {
       </aside>
     </div>
   `;
+}
+
+// ---------- Ficha da música ----------
+
+// Escala usada na transposição (grafia mais comum em cifras brasileiras).
+const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+const NOTE_INDEX = {
+  C: 0, 'B#': 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4, 'E#': 5, F: 5,
+  'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11
+};
+
+// Um acorde: nota (C, F#, Bb…), complemento (m, 7, maj7, sus4, add9, (9), °…)
+// e baixo opcional (/E). Ex.: "F#m7(11)/E".
+const CHORD = /^([A-G])([#b]?)((?:m|maj|min|dim|aug|sus|add|M|º|°|\+|-|\d|\(|\)|b|#|\/(?![A-G]))*?)(?:\/([A-G])([#b]?))?$/;
+
+function transposeNote(letter, accidental, steps) {
+  const index = NOTE_INDEX[letter + accidental];
+  return NOTES[(index + steps + 120) % 12];
+}
+
+function transposeChord(chord, steps) {
+  const match = chord.match(CHORD);
+  if (!match) return chord;
+
+  const [, letter, accidental, suffix, bassLetter, bassAccidental] = match;
+  return (
+    transposeNote(letter, accidental, steps) +
+    suffix +
+    (bassLetter ? '/' + transposeNote(bassLetter, bassAccidental, steps) : '')
+  );
+}
+
+// Linha de acordes: todos os "pedaços" são acordes ou marcações como
+// | , (2x) e rótulos entre colchetes como [Intro] e [Refrão].
+const isChordToken = (token) => CHORD.test(token);
+const isMarker = (token) =>
+  /^(\||\|\||:|-|–|\(?\d+x\)?|x\d+|\.+|\[[^\]]*\]:?)$/i.test(token);
+
+function isChordLine(line) {
+  const tokens = line.trim().split(/\s+/).filter(Boolean);
+  return tokens.length > 0 &&
+    tokens.some(isChordToken) &&
+    tokens.every((token) => isChordToken(token) || isMarker(token));
+}
+
+// Transpõe só as linhas de acordes, mantendo cada acorde na mesma coluna
+// (em cima da mesma sílaba) sempre que possível.
+function transposeText(text, steps) {
+  return text
+    .split('\n')
+    .map((line) => {
+      if (!isChordLine(line)) return line;
+
+      let result = '';
+      for (const match of line.matchAll(/\S+/g)) {
+        const token = isChordToken(match[0]) ? transposeChord(match[0], steps) : match[0];
+        const column = Math.max(match.index, result.length + (result ? 1 : 0));
+        result = result.padEnd(column, ' ') + token;
+      }
+      return result;
+    })
+    .join('\n');
+}
+
+// Cifra e tom como aparecem na tela (já com a transposição aplicada).
+const shownChords = (music) =>
+  music.transpose ? transposeText(music.chords, music.transpose) : music.chords;
+const shownKey = (music) =>
+  music.transpose && CHORD.test(music.key) ? transposeChord(music.key, music.transpose) : music.key;
+// Mantém o deslocamento entre −5 e +6 semitons (12 semitons = mesmo tom).
+const normalizeSteps = (steps) => ((((steps % 12) + 12) % 12) + 5) % 12 - 5;
+
+function musicPanel(project) {
+  const music = project.music;
+  const tab = musicTab === 'cifra' || isInstrument(musicTab) ? musicTab : 'cifra';
+  const content = tab === 'cifra' ? shownChords(music) : music.parts[tab];
+  const key = shownKey(music);
+  const offset = music.transpose;
+
+  const facts = [
+    music.artist && ['Artista', music.artist],
+    key && ['Tom', offset && key !== music.key ? `${key} (original ${music.key})` : key],
+    music.bpm && ['BPM', music.bpm],
+    music.meter && ['Compasso', music.meter]
+  ].filter(Boolean);
+
+  const emptyText =
+    tab === 'cifra'
+      ? 'Cole a cifra da música: acordes em cima da letra, como nos sites de cifra.'
+      : `O que ${INSTRUMENTS[tab].toLowerCase()} faz nesta música? Levada, linha, riffs, timbres, entradas e pausas.`;
+
+  return `
+    <section class="panel music-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Música</h2>
+          <p class="subtext">Cifra, estrutura e o que cada instrumento faz.</p>
+        </div>
+        <div class="panel-actions">
+          ${
+            tab === 'cifra' && music.chords
+              ? `
+                <span class="transpose" role="group" aria-label="Transpor tom">
+                  <button class="button secondary" data-proj="transpose" data-steps="-1" aria-label="Descer meio tom">−½</button>
+                  ${
+                    offset
+                      ? `<button class="text-button" data-proj="transpose-reset" title="Voltar ao tom original">${offset > 0 ? '+' : '−'}${Math.abs(offset)} st · original</button>`
+                      : '<span>Tom original</span>'
+                  }
+                  <button class="button secondary" data-proj="transpose" data-steps="1" aria-label="Subir meio tom">+½</button>
+                </span>
+              `
+              : ''
+          }
+          <button class="button secondary" data-proj="music-edit">${icon('edit')}Editar</button>
+        </div>
+      </div>
+
+      ${
+        facts.length
+          ? `<dl class="music-facts">${facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`
+          : ''
+      }
+      ${music.structure ? `<p class="music-structure"><strong>Estrutura:</strong> ${esc(music.structure)}</p>` : ''}
+
+      <div class="chips music-tabs" role="group" aria-label="Parte da música">
+        <button class="chip ${tab === 'cifra' ? 'active' : ''}" data-music-tab="cifra" aria-pressed="${tab === 'cifra'}">
+          ${icon('note')}Cifra
+        </button>
+        ${INSTRUMENT_IDS.map(
+          (id) => `
+          <button class="chip ${tab === id ? 'active' : ''} ${music.parts[id] ? '' : 'unfilled'}" data-music-tab="${id}" aria-pressed="${tab === id}" ${instStyle(id)}>
+            <span class="chip-dot"></span>${INSTRUMENTS[id]}
+          </button>
+        `
+        ).join('')}
+      </div>
+
+      ${
+        content
+          ? `<pre class="${tab === 'cifra' ? 'chord-sheet' : 'part-text'}" ${tab === 'cifra' ? '' : instStyle(tab)}>${esc(content)}</pre>`
+          : `<div class="empty music-empty">${emptyText}<br><button class="text-button" data-proj="music-edit">Escrever agora</button></div>`
+      }
+    </section>
+  `;
+}
+
+function openMusicForm(project) {
+  const music = project.music;
+  const tab = musicTab === 'cifra' || isInstrument(musicTab) ? musicTab : 'cifra';
+
+  if (tab !== 'cifra') {
+    openForm({
+      eyebrow: project.name.toUpperCase(),
+      title: `Parte: ${INSTRUMENTS[tab]}`,
+      wide: true,
+      body: `
+        <label for="music-part">O que ${INSTRUMENTS[tab].toLowerCase()} faz nesta música</label>
+        <textarea name="part" id="music-part" class="mono" maxlength="3000" rows="12" placeholder="Ex.: Intro só no chimbal. Estrofe: levada leve com aro. Refrão: caixa cheia e prato de condução. Virada antes do último refrão.">${esc(music.parts[tab])}</textarea>
+        <p class="form-note">Essa parte também aparece no Estúdio, na semana de ${INSTRUMENTS[tab].toLowerCase()}.</p>
+      `,
+      onSubmit(form) {
+        project.music.parts[tab] = cleanText(String(form.get('part') || '').replace(/\s+$/, ''), 3000);
+        commit('Parte salva.');
+      }
+    });
+    return;
+  }
+
+  openForm({
+    eyebrow: project.name.toUpperCase(),
+    title: 'Ficha da música',
+    wide: true,
+    body: `
+      <div class="field-grid music-grid">
+        <div>
+          <label for="music-artist">Artista / versão</label>
+          <input name="artist" id="music-artist" maxlength="120" value="${esc(music.artist)}" placeholder="Ex.: Ministério X (ao vivo)">
+        </div>
+        <div>
+          <label for="music-key">Tom</label>
+          <input name="key" id="music-key" maxlength="20" value="${esc(shownKey(music))}" placeholder="Ex.: G">
+        </div>
+        <div>
+          <label for="music-bpm">BPM</label>
+          <input type="number" name="bpm" id="music-bpm" min="20" max="400" value="${music.bpm || ''}" placeholder="Ex.: 72">
+        </div>
+        <div>
+          <label for="music-meter">Compasso</label>
+          <input name="meter" id="music-meter" maxlength="10" value="${esc(music.meter)}" placeholder="Ex.: 4/4">
+        </div>
+      </div>
+
+      <label for="music-structure">Estrutura</label>
+      <input name="structure" id="music-structure" maxlength="500" value="${esc(music.structure)}" placeholder="Ex.: Intro – Estrofe – Pré – Refrão – Estrofe – Refrão – Ponte – Refrão 2x – Final">
+
+      <label for="music-chords">Cifra</label>
+      <textarea name="chords" id="music-chords" class="mono chords-input" maxlength="30000" wrap="off" placeholder="G        D/F#     Em&#10;Letra da música aqui…">${esc(shownChords(music))}</textarea>
+      <p class="form-note">Use espaços para alinhar os acordes em cima da letra. As linhas só com acordes podem ser transpostas com os botões ½ tom.${
+        music.transpose ? ' Ao salvar, o tom mostrado aqui passa a ser o tom original.' : ''
+      }</p>
+    `,
+    onSubmit(form) {
+      Object.assign(project.music, {
+        artist: cleanText(String(form.get('artist') || '').trim(), 120),
+        key: cleanText(String(form.get('key') || '').trim(), 20),
+        bpm: cleanInt(Number(form.get('bpm')), 20, 400, 0),
+        meter: cleanText(String(form.get('meter') || '').trim(), 10),
+        structure: cleanText(String(form.get('structure') || '').trim(), 500),
+        chords: cleanText(String(form.get('chords') || '').replace(/\s+$/, ''), 30000),
+        transpose: 0
+      });
+      commit('Ficha da música salva.');
+    }
+  });
 }
 
 function stageCard(project, stage, index, doneMap) {
@@ -654,7 +910,7 @@ function openProjectForm(project = null) {
     title: project ? 'Editar projeto' : 'Novo projeto',
     body: `
       <label for="project-name">Nome do projeto</label>
-      <input name="name" id="project-name" required maxlength="120" value="${esc(project?.name || '')}" placeholder="Ex.: Gravar cover de louvor, Sistema do CREA…">
+      <input name="name" id="project-name" required maxlength="120" value="${esc(project?.name || '')}" placeholder="Ex.: Tocar “Nome da música”, Sistema do CREA, Organizar o estúdio…">
 
       <div class="field-grid">
         <div>
@@ -756,7 +1012,8 @@ function openProjectForm(project = null) {
               }))
             : [],
         sessions: [],
-        links: []
+        links: [],
+        music: sanitizeMusic()
       };
 
       state.projects.push(created);
@@ -970,6 +1227,10 @@ document.addEventListener('click', (event) => {
   }
 
   if (data.openProject) {
+    // O Estúdio pode abrir a música direto na parte de um instrumento.
+    if (openProjectId !== data.openProject || data.musicTab) {
+      musicTab = data.musicTab || 'cifra';
+    }
     openProjectId = data.openProject;
     page = 'projetos';
     render();
@@ -1027,6 +1288,11 @@ document.addEventListener('click', (event) => {
     if (session) openSessionForm(project, session);
   }
 
+  if (data.musicTab && (data.musicTab === 'cifra' || isInstrument(data.musicTab))) {
+    musicTab = data.musicTab;
+    render();
+  }
+
   if (data.projLinkDelete) {
     project.links = project.links.filter((link) => link.id !== data.projLinkDelete);
     commit('Link removido.');
@@ -1048,6 +1314,19 @@ document.addEventListener('click', (event) => {
       break;
     case 'link-new':
       openLinkForm(project);
+      break;
+    case 'music-edit':
+      openMusicForm(project);
+      break;
+    case 'transpose': {
+      const music = project.music;
+      music.transpose = normalizeSteps(music.transpose + (Number(data.steps) === -1 ? -1 : 1));
+      commit(shownKey(music) ? `Tom: ${shownKey(music)}` : 'Cifra transposta.');
+      break;
+    }
+    case 'transpose-reset':
+      project.music.transpose = 0;
+      commit('Cifra de volta ao tom original.');
       break;
   }
 });

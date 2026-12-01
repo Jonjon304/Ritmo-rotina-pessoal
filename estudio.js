@@ -317,7 +317,9 @@ function studioPage() {
       'Um instrumento por semana: aulas, cronograma e histórico de prática.',
       `<button class="button secondary" data-studio="settings">${icon('settings')}Configurar</button>`
     ) +
-    (studio.enabled ? studioThisWeek() + studioSchedule() : studioIntro()) +
+    (studio.enabled
+      ? studioThisWeek() + studioRepertoire(studioWeek(today()).instrument) + studioSchedule()
+      : studioIntro()) +
     studioLessons() +
     studioHistory()
   );
@@ -459,6 +461,48 @@ function studioThisWeek() {
       </div>
 
       ${actions(instrument)}
+    </section>
+  `;
+}
+
+// Músicas dos projetos ativos com a parte do instrumento da semana.
+function studioRepertoire(instrument) {
+  if (!instrument) return '';
+
+  const songs = state.projects.filter(
+    (project) => project.type === 'musica' && ACTIVE_STATUS.includes(project.status)
+  );
+  if (!songs.length) return '';
+
+  const name = INSTRUMENTS[instrument].toLowerCase();
+
+  return `
+    <section class="panel studio-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Repertório · ${INSTRUMENTS[instrument]}</h2>
+          <p class="subtext">O que ${name} faz em cada música dos seus projetos ativos.</p>
+        </div>
+      </div>
+      <div class="repertoire-list">
+        ${songs
+          .map((project) => {
+            const music = project.music;
+            const part = music.parts[instrument];
+            const details = [music.artist, music.key && `Tom ${shownKey(music)}`, music.bpm && `${music.bpm} BPM`]
+              .filter(Boolean)
+              .map((value) => esc(value))
+              .join(' · ');
+
+            return `
+              <button class="repertoire-row" data-open-project="${esc(project.id)}" data-music-tab="${instrument}" ${instStyle(instrument)}>
+                <span class="repertoire-name">${esc(project.name)}${details ? `<small>${details}</small>` : ''}</span>
+                <span class="repertoire-part ${part ? '' : 'muted'}">${part ? esc(part) : `Parte de ${name} ainda não escrita. Toque para escrever.`}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
     </section>
   `;
 }
@@ -801,6 +845,7 @@ function openStudioSettings() {
       studio.start = dateKey(weekStart(validDateKey(start) ? parseKey(start) : today()));
       studio.order = order;
       studio.inactive = INSTRUMENT_IDS.filter((id) => !active.includes(id));
+      studioTab = null; // o plano de aulas volta para o instrumento da semana
 
       commit('Cronograma do estúdio salvo.');
     }

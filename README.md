@@ -16,16 +16,26 @@ Os scripts são carregados nesta ordem no `index.html`: `aulas.js`, `estudio.js`
 
 ## Projetos
 
-Para qualquer coisa que você esteja construindo: uma música, um sistema, uma construção, um estudo.
+Para qualquer coisa que você queira levar adiante: tirar uma música, um projeto de programação, um estudo, um projeto pessoal ou outro.
 
-- Cada projeto tem **tipo** (Música, Sistema, Construção, Estudo, Outro), **status** (Ideia, Planejado, Em andamento, Pausado, Concluído), **prioridade**, datas de início e prazo e uma descrição.
-- Ao criar, você pode usar as **etapas sugeridas** do tipo. Exemplo de música: Composição → Arranjo → Pré-produção → Gravação → Edição e mixagem → Finalização. Tudo pode ser editado depois.
+- Cada projeto tem **tipo** (Música, Programação, Estudo, Pessoal, Outro), **status** (Ideia, Planejado, Em andamento, Pausado, Concluído), **prioridade**, datas de início e prazo e uma descrição.
+- Ao criar, você pode usar as **etapas sugeridas** do tipo. Exemplo de música: Preparação → Partes dos instrumentos → Ensaio → Pronto para tocar. Tudo pode ser editado depois.
 - Cada etapa tem um **checklist**. Digite no campo “Adicionar item” e pressione Enter para adicionar vários itens seguidos. O progresso do projeto é calculado sozinho.
 - **Cada item concluído vale 20 XP**, uma vez. Reabrir um item devolve os 20 XP, a menos que eles já tenham sido gastos.
 - Itens **com data** aparecem na **Minha rotina** no dia marcado. Se atrasarem, também aparecem hoje, marcados como atrasados. Projetos pausados ou concluídos não colocam itens pendentes na rotina.
 - **Tempo investido**: registre sessões de trabalho (data, minutos e o que fez) e veja o total de horas.
 - **Notas** (salvas ao sair do campo) e **links** (somente endereços `http://` ou `https://`).
+- Projetos criados com os tipos antigos "Sistema" e "Construção" viram "Programação" e "Outro".
 - Concluir o primeiro item muda o projeto de Ideia/Planejado para Em andamento. Quando todos os itens terminam, o app sugere marcar o projeto como concluído.
+
+### Ficha da música
+
+Projetos do tipo **Música** ganham um painel para tirar uma música existente:
+
+- **Artista/versão, tom, BPM, compasso e estrutura** (ex.: Intro – Estrofe – Refrão – Ponte – Final).
+- **Cifra** em fonte monoespaçada: os espaços são mantidos, então os acordes ficam em cima da sílaba certa. Cole do jeito que vem dos sites de cifra.
+- **Transposição** com os botões −½ e +½. A cifra original fica guardada e o app só calcula a versão no novo tom, então voltar ao original é sempre exato. Se você editar a cifra transposta, ela passa a ser a nova original.
+- Uma aba para **cada instrumento** (bateria, baixo, violão, guitarra, teclado e voz) com o que ele faz na música: levada, linha, riffs, timbres, entradas.
 
 ## Estúdio
 
@@ -44,6 +54,7 @@ Como funciona:
 - **Pular semana** pausa o ciclo: nenhuma aula aparece, e na semana seguinte o ciclo continua de onde parou.
 - O **plano de aulas** começa com 12 aulas por instrumento (Fundamentos, Técnica e Musicalidade). Você pode editar, reordenar, adicionar, excluir ou restaurar o plano padrão.
 - **Prática extra**: registra um estudo fora do cronograma. Entra no histórico, mas não soma XP.
+- **Repertório da semana**: mostra a parte do instrumento da semana em cada música dos projetos ativos. Na semana de baixo, por exemplo, aparece a linha de baixo de cada música, e um toque abre a ficha da música.
 - O **histórico** mostra o tempo total, o número de sessões e o último BPM por instrumento.
 - Mudar a ordem do ciclo ou a data de início recalcula o cronograma. O histórico de prática não muda.
 
