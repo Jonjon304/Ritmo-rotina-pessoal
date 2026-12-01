@@ -58,7 +58,13 @@ const ICONS = {
   skip:
     '<path d="m5 5 9 7-9 7Z"/><path d="M19 5v14"/>',
   note:
-    '<path d="M5 3h10l4 4v14H5Z"/><path d="M14 3v5h5M9 13h6m-6 4h4"/>'
+    '<path d="M5 3h10l4 4v14H5Z"/><path d="M14 3v5h5M9 13h6m-6 4h4"/>',
+  today:
+    '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/><circle cx="12" cy="15.5" r="2"/>',
+  chart:
+    '<path d="M4 20V10m6 10V4m6 16v-7m4 7H3"/>',
+  alert:
+    '<path d="M12 3 2 20h20Z"/><path d="M12 10v4m0 3v.5"/>'
 };
 
 const icon = (name) => `
@@ -174,6 +180,29 @@ const formatDuration = (minutes) =>
     ? `${Math.floor(minutes / 60)}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
     : `${minutes} min`;
 
+// Grupo de "chips": botões de escolha única no lugar de uma lista de seleção.
+// Por baixo são botões de rádio, então o FormData lê o valor normalmente.
+// options: [[valor, texto (HTML), atributos extras opcionais], ...]
+function chipField(name, options, value, label, variant = '') {
+  return `
+    <fieldset class="chip-field ${variant}" data-field="${name}">
+      <legend>${label}</legend>
+      <div class="segmented">
+        ${options
+          .map(
+            ([key, text, extra = '']) => `
+            <label class="seg" ${extra}>
+              <input type="radio" name="${name}" value="${esc(key)}" ${key === value ? 'checked' : ''}>
+              <span>${text}</span>
+            </label>
+          `
+          )
+          .join('')}
+      </div>
+    </fieldset>
+  `;
+}
+
 // Novas instalações começam sem tarefas ou recompensas de exemplo.
 // O tema inicial acompanha a preferência do sistema.
 const createInitialState = () => ({
@@ -187,7 +216,8 @@ const createInitialState = () => ({
   completions: [],
   redemptions: [],
   projects: [],
-  studio: defaultStudio()
+  studio: defaultStudio(),
+  name: ''
 });
 
 // Verifica datas de calendário sem depender da interpretação de Date.parse.
@@ -321,7 +351,8 @@ function migrateState(data) {
     routineRevision: 2,
     tasks: data.tasks.map((task) => migrateTask(task, data.completions)),
     projects: sanitizeProjects(data.projects),
-    studio: sanitizeStudio(data.studio)
+    studio: sanitizeStudio(data.studio),
+    name: cleanText(data.name, 40)
   };
 }
 
@@ -497,14 +528,6 @@ function heading(eyebrow, title, description, button = '') {
   `;
 }
 
-function newTaskButton() {
-  return `
-    <button class="button primary" data-action="new-task">
-      ${icon('plus')}Nova tarefa
-    </button>
-  `;
-}
-
 function visibleDates() {
   const start = today();
   start.setHours(12, 0, 0, 0);
@@ -532,372 +555,6 @@ function shortDate(date) {
   return fmtDate(date, { day: '2-digit', month: 'short' }).replace('.', '').replace(' de ', ' ');
 }
 
-// Limite de itens de projeto na rotina; o restante fica a um toque, em Projetos.
-const ROUTINE_PROJECT_LIMIT = 12;
-
-// Itens do dia: tarefas, aula do estúdio e itens de projeto com data.
-function dayItems(date) {
-  const tasks = tasksFor(date);
-  const studio = studioEntry(date);
-  const projectItems = projectEntriesFor(date);
-
-  const total = tasks.length + (studio ? 1 : 0) + projectItems.length;
-  const completed =
-    tasks.filter((task) => done(task, date)).length +
-    (studio?.done ? 1 : 0) +
-    projectItems.filter((entry) => entry.done).length;
-
-  return { tasks, studio, projectItems, total, completed };
-}
-
-// Tela da rotina.
-function routine() {
-  const day = dayItems(selectedDate);
-  const list = day.tasks;
-  const completed = day.completed;
-  const percentage = day.total
-    ? Math.round((completed / day.total) * 100)
-    : 0;
-
-  const xp = balance();
-  const days = streak();
-  const week = visibleDates();
-  const isToday = dateKey(selectedDate) === dateKey(today());
-  const isYesterday = dateKey(selectedDate) === dateKey(week[0]);
-  const yesterday = dayItems(week[0]);
-  const pendingYesterday = yesterday.total - yesterday.completed;
-
-  const dateLabel = fmtDate(selectedDate, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long'
-  });
-
-  return (
-    heading(
-      '',
-      'Minha rotina',
-      dateLabel.charAt(0).toUpperCase() +
-        dateLabel.slice(1) +
-        (isToday ? ' · Hoje' : ''),
-      newTaskButton()
-    ) +
-    `
-    <section class="day-summary" aria-label="Resumo do dia">
-      <div class="summary-progress">
-        <div>
-          <strong>${completed} de ${day.total} ${day.total === 1 ? 'item concluído' : 'itens concluídos'}</strong>
-          <span>${percentage}% do dia</span>
-        </div>
-
-        <div
-          class="progress"
-          role="progressbar"
-          aria-label="Progresso do dia"
-          aria-valuenow="${percentage}"
-          aria-valuemin="0"
-          aria-valuemax="100"
-        >
-          <span style="width:${percentage}%"></span>
-        </div>
-      </div>
-
-      <div class="summary-balance summary-streak">
-        ${icon('flame')}
-        <div>
-          <strong>${days} <small>${days === 1 ? 'dia' : 'dias'}</small></strong>
-          <p class="subtext">Sequência</p>
-        </div>
-      </div>
-
-      <div class="summary-balance">
-        ${icon('coin')}
-        <div>
-          <strong>${xp.toLocaleString('pt-BR')} <small>XP</small></strong>
-          <p class="subtext">Saldo disponível</p>
-        </div>
-      </div>
-    </section>
-
-    <section aria-label="Dias da semana">
-      <div class="week-header">
-        <span class="section-label">Sua rotina</span>
-
-        <div class="week-nav">
-          ${fmtDate(week[0], {
-            day: '2-digit',
-            month: 'short'
-          }).replace('.', '')}
-          –
-          ${fmtDate(week[8], {
-            day: '2-digit',
-            month: 'short'
-          }).replace('.', '')}
-
-          <button class="text-button" data-action="today">
-            Hoje
-          </button>
-        </div>
-      </div>
-
-      <div class="week">
-        ${week
-          .map(
-            (date) => `
-            <button
-              class="day ${
-                dateKey(date) === dateKey(selectedDate) ? 'selected' : ''
-              } ${dateKey(date) === dateKey(today()) ? 'today' : ''}"
-              data-date="${dateKey(date)}"
-              aria-pressed="${dateKey(date) === dateKey(selectedDate)}"
-              ${
-                dateKey(date) === dateKey(today())
-                  ? 'aria-current="date"'
-                  : ''
-              }
-            >
-              <span class="day-label">${dateKey(date) === dateKey(week[0]) ? 'Ontem' : dateKey(date) === dateKey(week[1]) ? 'Hoje' : SHORT[date.getDay()]}</span>
-              <span class="day-number">
-                ${String(date.getDate()).padStart(2, '0')}
-              </span>
-            </button>
-          `
-          )
-          .join('')}
-      </div>
-    </section>
-
-    ${
-      isYesterday
-        ? '<p class="date-notice">Último dia para concluir as tarefas de ontem.</p>'
-        : !isToday
-          ? '<p class="date-notice">Você pode planejar a rotina. A conclusão fica disponível no dia da tarefa e no dia seguinte.</p>'
-          : pendingYesterday
-            ? `<p class="date-notice">${pendingYesterday} ${pendingYesterday === 1 ? 'item de ontem ainda pode ser concluído' : 'itens de ontem ainda podem ser concluídos'} hoje.</p>`
-            : ''
-    }
-
-    <div class="periods-grid">
-      ${Object.entries(PERIODS)
-        .map(([key, [name, iconName, className]]) => {
-          const items = list
-            .filter((task) => task.period === key)
-            .sort((a, b) =>
-              (a.time || '99:99').localeCompare(b.time || '99:99')
-            );
-          const studioHere = day.studio && day.studio.period === key;
-          const rows =
-            (studioHere ? studioRow(day.studio) : '') +
-            items.map(taskRow).join('');
-          const count = items.length + (studioHere ? 1 : 0);
-
-          return `
-            <section
-              class="period"
-              aria-label="Tarefas da ${name.toLowerCase()}"
-            >
-              <div class="period-heading">
-                <div class="period-title">
-                  <span class="${className}">${icon(iconName)}</span>
-                  ${name}
-                  <span class="period-count">${count}</span>
-                </div>
-
-                <button
-                  class="icon-button"
-                  data-action="new-task"
-                  data-period="${key}"
-                  aria-label="Adicionar tarefa: ${name}"
-                >
-                  ${icon('plus')}
-                </button>
-              </div>
-
-              <div class="task-list">
-                ${rows || '<div class="empty">Nenhuma tarefa.</div>'}
-              </div>
-            </section>
-          `;
-        })
-        .join('')}
-    </div>
-
-    ${
-      day.projectItems.length
-        ? `
-          <section class="routine-projects" aria-label="Itens de projetos">
-            <div class="period-heading">
-              <div class="period-title">
-                <span class="project-color">${icon('folder')}</span>
-                Projetos
-                <span class="period-count">${day.projectItems.length}</span>
-              </div>
-            </div>
-            <div class="task-list">
-              ${day.projectItems.slice(0, ROUTINE_PROJECT_LIMIT).map(projectItemRow).join('')}
-              ${
-                day.projectItems.length > ROUTINE_PROJECT_LIMIT
-                  ? `<button class="more-items" data-page="projetos">
-                      Mais ${day.projectItems.length - ROUTINE_PROJECT_LIMIT} itens nos seus projetos →
-                    </button>`
-                  : ''
-              }
-            </div>
-          </section>
-        `
-        : ''
-    }
-
-    <p class="routine-hint">
-      20 XP por tarefa, aula ou item de projeto concluído · 1.000 XP por recompensa
-    </p>
-  `
-  );
-}
-
-function taskRow(task) {
-  const completed = done(task);
-  const available = canComplete(selectedDate);
-
-  return `
-    <div class="task ${completed ? 'done' : ''}">
-      <button
-        class="check ${completed ? 'checked' : ''}"
-        data-complete="${esc(task.id)}"
-        aria-label="${completed ? 'Desfazer conclusão' : 'Concluir'}: ${esc(task.name)}"
-        aria-pressed="${completed}"
-        ${available ? '' : 'disabled'}
-      >
-        ${completed ? icon('check') : ''}
-      </button>
-
-      <div class="task-info">
-        <p class="task-title">${esc(task.name)}</p>
-
-        <div class="task-meta">
-          <span>${icon('clock')}${task.time || 'Sem horário'}</span>
-          ${
-            task.repeat === 'daily'
-              ? `<span>${icon('repeat')}Todos os dias</span>`
-              : task.repeat === 'weekly'
-                ? `<span>${icon('repeat')}Toda ${SHORT[task.day].toLowerCase()}</span>`
-                : ''
-          }
-        </div>
-      </div>
-
-      <button
-        class="icon-button edit-task"
-        data-edit-task="${esc(task.id)}"
-        aria-label="Editar ${esc(task.name)}"
-      >
-        ${icon('edit')}
-      </button>
-    </div>
-  `;
-}
-
-// Tela das recompensas.
-function rewards() {
-  const xp = balance();
-
-  return (
-    heading(
-      '',
-      'Recompensas',
-      'Cada recompensa custa 1.000 XP.',
-      `
-        <button class="button primary" data-action="new-reward">
-          ${icon('plus')}Nova recompensa
-        </button>
-      `
-    ) +
-    `
-    <div class="notice balance-notice">
-      ${icon('coin')}
-      <span>
-        Saldo disponível: <strong>${xp.toLocaleString('pt-BR')} XP</strong>
-      </span>
-    </div>
-
-    <div class="rewards-grid">
-      ${
-        state.rewards
-          .map(
-            (reward) => `
-            <article class="reward-card">
-              <button
-                class="icon-button"
-                data-edit-reward="${esc(reward.id)}"
-                aria-label="Editar ${esc(reward.name)}"
-              >
-                ${icon('edit')}
-              </button>
-
-              <div class="gift-art">${icon('gift')}</div>
-
-              <h3>${esc(reward.name)}</h3>
-
-              ${
-                reward.description
-                  ? `<p class="reward-description">${esc(reward.description)}</p>`
-                  : ''
-              }
-
-              <div class="reward-cost">1.000 XP</div>
-
-              <button
-                class="button ${xp >= XP_PER_REWARD ? 'primary' : 'secondary'}"
-                data-redeem="${esc(reward.id)}"
-                ${xp < XP_PER_REWARD ? 'disabled' : ''}
-              >
-                ${
-                  xp >= XP_PER_REWARD
-                    ? 'Resgatar'
-                    : `Faltam ${(XP_PER_REWARD - xp).toLocaleString('pt-BR')} XP`
-                }
-              </button>
-            </article>
-          `
-          )
-          .join('') ||
-        '<div class="panel empty">Adicione sua primeira recompensa.</div>'
-      }
-    </div>
-
-    ${
-      state.redemptions.length
-        ? `
-          <section class="history panel">
-            <h2>Resgates</h2>
-
-            ${state.redemptions
-              .slice()
-              .reverse()
-              .map(
-                (redemption) => `
-                <div class="history-row">
-                  <div>
-                    ${esc(redemption.name)}
-                    <p class="subtext">
-                      ${fmtDate(new Date(redemption.date), {
-                        dateStyle: 'short'
-                      })}
-                    </p>
-                  </div>
-                  <span>−1.000 XP</span>
-                </div>
-              `
-              )
-              .join('')}
-          </section>
-        `
-        : ''
-    }
-  `
-  );
-}
-
 let backupFeedback = '';
 let backupError = false;
 
@@ -918,9 +575,15 @@ function backupStatus(message, error = false) {
 // Tela das configurações.
 function settings() {
   return (
-    heading('', 'Configurações', 'Tema e backup da sua rotina.') +
+    heading('', 'Configurações', 'Perfil, tema e backup da sua rotina.') +
     `
     <div class="settings-grid">
+      <section class="panel">
+        <h2>Perfil</h2>
+        <label for="profile-name" class="subtext">Como o app deve chamar você na tela Hoje</label>
+        <input id="profile-name" maxlength="40" value="${esc(state.name)}" placeholder="Seu nome ou apelido" autocomplete="nickname">
+      </section>
+
       <section class="panel">
         <h2>Aparência</h2>
 
@@ -1008,6 +671,7 @@ function openForm(config) {
   $('#modal-title').textContent = config.title;
   $('#form-fields').innerHTML = config.body;
   $('#editor-submit').textContent = config.submitLabel || 'Salvar';
+  $('#editor-submit').hidden = Boolean(config.hideSubmit);
 
   $('.delete-button')?.remove();
 
@@ -1057,6 +721,7 @@ function openEditor(kind, id = null, period = 'manha') {
 
   $('#editor').classList.remove('wide');
   $('#editor-submit').textContent = 'Salvar';
+  $('#editor-submit').hidden = false;
 
   $('#modal-eyebrow').textContent =
     isTask ? 'SUA ROTINA' : 'SUA MOTIVAÇÃO';
@@ -1085,93 +750,24 @@ function openEditor(kind, id = null, period = 'manha') {
     ` +
     (isTask
       ? `
+        ${chipField('period', Object.entries(PERIODS).map(([key, [label, iconName]]) => [key, icon(iconName) + label]), item?.period || period, 'Período')}
+
+        ${chipField('repeat', [['once', 'Uma vez'], ['weekly', 'Toda semana'], ['daily', 'Todo dia']], item?.repeat || 'once', 'Repetição')}
+
         <div class="field-grid">
-          <div>
-            <label for="item-period">Período</label>
-
-            <select name="period" id="item-period">
-              ${Object.entries(PERIODS)
-                .map(
-                  ([key, value]) => `
-                  <option
-                    value="${key}"
-                    ${(item?.period || period) === key ? 'selected' : ''}
-                  >
-                    ${value[0]}
-                  </option>
-                `
-                )
-                .join('')}
-            </select>
+          <div id="date-field">
+            <label for="item-date">Data</label>
+            <input name="date" id="item-date" type="date" value="${esc(item?.date || dateKey(selectedDate))}">
           </div>
 
           <div>
-            <label for="item-time">
-              Horário <span class="subtext">(opcional)</span>
-            </label>
-
-            <input
-              name="time"
-              id="item-time"
-              type="time"
-              value="${esc(item?.time || '')}"
-            >
+            <label for="item-time">Horário <span class="subtext">(opcional)</span></label>
+            <input name="time" id="item-time" type="time" value="${esc(item?.time || '')}">
           </div>
-        </div>
-
-        <p class="form-note">
-          Você escolhe o período. O horário não muda essa escolha.
-        </p>
-
-        <label for="item-repeat">Repetição</label>
-
-        <select name="repeat" id="item-repeat">
-          ${Object.entries(REPEATS)
-            .map(
-              ([key, label]) => `
-              <option
-                value="${key}"
-                ${(item?.repeat || 'once') === key ? 'selected' : ''}
-              >
-                ${label}
-              </option>
-            `
-            )
-            .join('')}
-        </select>
-
-        <div id="date-field">
-          <label for="item-date">Data</label>
-
-          <input
-            name="date"
-            id="item-date"
-            type="date"
-            value="${esc(item?.date || dateKey(selectedDate))}"
-          >
         </div>
 
         <div id="day-field">
-          <label for="item-day">Dia da semana</label>
-
-          <select name="day" id="item-day">
-            ${[1, 2, 3, 4, 5, 6, 0]
-              .map(
-                (day) => `
-                <option
-                  value="${day}"
-                  ${
-                    day === (item?.day ?? selectedDate.getDay())
-                      ? 'selected'
-                      : ''
-                  }
-                >
-                  ${DAY_NAMES[day]}
-                </option>
-              `
-              )
-              .join('')}
-          </select>
+          ${chipField('day', [1, 2, 3, 4, 5, 6, 0].map((day) => [String(day), SHORT[day]]), String(item?.day ?? selectedDate.getDay()), 'Dia da semana', 'compact')}
         </div>
 
         <p class="form-note" id="repeat-note"></p>
@@ -1240,10 +836,10 @@ function openEditor(kind, id = null, period = 'manha') {
   }
 
   if (isTask) {
-    const repeat = $('#item-repeat');
+    const repeatField = $('#form-fields [data-field=repeat]');
 
     const update = () => {
-      const value = repeat.value;
+      const value = repeatField.querySelector('input:checked').value;
 
       $('#date-field').hidden = value !== 'once';
       $('#item-date').required = value === 'once';
@@ -1257,7 +853,7 @@ function openEditor(kind, id = null, period = 'manha') {
             : 'A tarefa aparece todos os dias.';
     };
 
-    repeat.addEventListener('change', update);
+    repeatField.addEventListener('change', update);
     update();
   }
 
@@ -1512,7 +1108,11 @@ document.addEventListener('click', (event) => {
   const action = button.dataset.action;
 
   if (action === 'new-task') {
-    openEditor('task', null, button.dataset.period || 'manha');
+    openEditor('task', null, button.dataset.period || currentPeriod());
+  }
+
+  if (action === 'quick-add') {
+    openQuickAdd();
   }
 
   if (action === 'new-reward') {
@@ -1531,6 +1131,14 @@ document.addEventListener('click', (event) => {
   if (action === 'import') {
     $('#import-file').value = '';
     $('#import-file').click();
+  }
+});
+
+// Salva o nome do perfil ao sair do campo.
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'profile-name') {
+    state.name = cleanText(event.target.value.trim(), 40);
+    if (persist()) toast(state.name ? `Olá, ${state.name}!` : 'Nome removido.');
   }
 });
 
@@ -1605,7 +1213,8 @@ function cleanBackup(data) {
     })),
 
     projects: sanitizeProjects(data.projects),
-    studio: sanitizeStudio(data.studio)
+    studio: sanitizeStudio(data.studio),
+    name: cleanText(data.name, 40)
   };
 }
 
