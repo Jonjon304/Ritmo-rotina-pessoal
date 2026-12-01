@@ -24,6 +24,24 @@ Os scripts são carregados nesta ordem no `index.html`: `aulas.js`, `estudio.js`
 - Cores com significado: verde = concluído, laranja = hoje/atenção, vermelho = atrasado, roxo = XP e recompensas, azul = informação.
 - Em **Configurações > Perfil**, informe seu nome para a saudação da tela Hoje.
 
+## Módulos opcionais
+
+Em **Configurações > Módulos**, ligue ou desligue o **Estúdio** e os **Projetos**.
+
+- Desligar **esconde** o módulo: ele sai do menu, da tela Hoje, do botão **+** e da tela Progresso. Nada é apagado, e os dados continuam no backup.
+- O XP e a sequência já conquistados continuam valendo.
+- Sem Projetos, o Estúdio também esconde o **Repertório**, que depende das músicas dos projetos.
+
+## Instrumentos
+
+Em **Configurações > Instrumentos** você adiciona, renomeia, muda a cor ou remove instrumentos. Eles são usados no Estúdio e nas partes das músicas.
+
+- O app vem com Bateria, Baixo, Violão, Guitarra, Teclado e Voz. Todos podem ser editados.
+- **Cor**: escolha uma das 12 cores da paleta ou uma cor livre (**+**). O app ajusta o tom em cada tema para o nome continuar legível: contraste de pelo menos 4,5:1 no tema claro e 6:1 no escuro.
+- **Instrumento novo** começa com o plano de aulas vazio. No Estúdio, use **Usar modelo genérico** para começar com 6 aulas que servem para qualquer instrumento.
+- **Remover** pede confirmação e só arquiva: o instrumento sai do ciclo e das escolhas, mas o histórico de prática, o plano de aulas e as partes das músicas continuam guardados. Para usá-lo de novo, abra **Removidos** e toque em **Restaurar**.
+- Adicionar, remover ou restaurar instrumentos do ciclo recalcula o cronograma das próximas semanas.
+
 ## Projetos
 
 Para qualquer coisa que você queira levar adiante: tirar uma música, um projeto de programação, um estudo, um projeto pessoal ou outro.
@@ -49,7 +67,7 @@ Projetos do tipo **Música** ganham um painel para tirar uma música existente:
 
 ## Estúdio
 
-Um cronograma de estudo com **um instrumento por semana**, em ciclo: Bateria → Baixo → Violão → Guitarra → Teclado → Voz.
+Um cronograma de estudo com **um instrumento por semana**, em ciclo (por padrão: Bateria → Baixo → Violão → Guitarra → Teclado → Voz; os instrumentos são personalizáveis em Configurações).
 
 1. Abra **Estúdio > Montar cronograma**.
 2. Escolha os dias de prática, o período, o horário, a duração e a semana de início.
@@ -62,10 +80,10 @@ Como funciona:
 - A aula do dia é sempre a **próxima aula não concluída** do plano daquele instrumento. Se quiser repetir uma aula difícil, desmarque “Marcar a aula como concluída” ao registrar.
 - **Trocar instrumento** muda só aquela semana. O ciclo segue normalmente nas próximas.
 - **Pular semana** pausa o ciclo: nenhuma aula aparece, e na semana seguinte o ciclo continua de onde parou.
-- O **plano de aulas** começa com 12 aulas por instrumento (Fundamentos, Técnica e Musicalidade). Você pode editar, reordenar, adicionar, excluir ou restaurar o plano padrão.
+- O **plano de aulas** dos instrumentos padrão começa com 12 aulas (Fundamentos, Técnica e Musicalidade). Você pode editar, reordenar, adicionar, excluir ou restaurar o plano padrão. Instrumentos criados por você começam vazios ou com o modelo genérico.
 - **Prática extra**: registra um estudo fora do cronograma. Entra no histórico, mas não soma XP.
 - **Repertório da semana**: mostra a parte do instrumento da semana em cada música dos projetos ativos. Na semana de baixo, por exemplo, aparece a linha de baixo de cada música, e um toque abre a ficha da música.
-- O **histórico** mostra o tempo total, o número de sessões e o último BPM por instrumento.
+- O **histórico** mostra o tempo total, o número de sessões e o último BPM por instrumento, inclusive dos instrumentos removidos.
 - Mudar a ordem do ciclo ou a data de início recalcula o cronograma. O histórico de prática não muda.
 
 Todos os arquivos precisam ficar na mesma pasta. Este pacote contém a versão enxuta do layout, com o seletor de arquivo oculto corrigido.
@@ -102,6 +120,8 @@ Não envie seu backup pessoal ao repositório. Importe-o dentro do aplicativo.
 
 - Tarefas, aulas do estúdio e itens de projeto ficam todos na lista `completions`. Aulas usam o identificador `studio` e itens de projeto usam `p:<id do item>`. Por isso, todos contam para o XP e para a sequência.
 - Backups antigos (sem projetos ou estúdio) continuam podendo ser importados. O estúdio começa com o plano de aulas padrão.
+- Os instrumentos ficam em `studio.instruments` (`{ id, name, color, archived? }`). Backups da V1 (sem essa lista) recebem os 6 instrumentos padrão com os mesmos ids (`bateria`, `baixo`, `violao`, `guitarra`, `teclado`, `voz`), então ordem do ciclo, trocas de semana, planos, histórico e partes das músicas continuam ligados ao instrumento certo. Instrumentos novos recebem um id `i-xxxxxx` que não muda ao renomear.
+- Os módulos ficam em `modules` (`{ studio, projects }`); se faltar, os dois começam ligados.
 - Cada tarefa concluída soma 20 XP, uma vez por ocorrência. Ela pode ser concluída no próprio dia ou no dia seguinte; depois disso, o prazo expira.
 - O calendário mostra ontem, hoje e os próximos sete dias. Conclusões antigas e XP já conquistado permanecem salvos.
 - Clicou por engano? Clique de novo na tarefa concluída para desfazer (−20 XP), dentro do mesmo prazo de conclusão. Não é possível desfazer se esse XP já foi gasto em uma recompensa.

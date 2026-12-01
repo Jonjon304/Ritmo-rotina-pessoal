@@ -83,11 +83,11 @@ function rewards() {
       </div>
     </section>
 
-    <section class="progress-stats" aria-label="Estatísticas">
+    <section class="progress-stats" aria-label="Estatísticas" style="--cards:${2 + moduleOn('studio') + moduleOn('projects')}">
       ${tile('warn', 'flame', 'Sequência atual', plural(current, 'dia', 'dias'), `Recorde: ${plural(best, 'dia', 'dias')}`)}
       ${tile('accent', 'check', 'Tarefas concluídas', stats.tasks.toLocaleString('pt-BR'))}
-      ${tile('inst', 'music', 'Aulas no estúdio', stats.lessons.toLocaleString('pt-BR'), `${formatDuration(stats.studioMinutes)} de prática`)}
-      ${tile('info', 'folder', 'Itens de projeto', stats.items.toLocaleString('pt-BR'), `${formatDuration(stats.projectMinutes)} registradas`)}
+      ${moduleOn('studio') ? tile('inst', 'music', 'Aulas no estúdio', stats.lessons.toLocaleString('pt-BR'), `${formatDuration(stats.studioMinutes)} de prática`) : ''}
+      ${moduleOn('projects') ? tile('info', 'folder', 'Itens de projeto', stats.items.toLocaleString('pt-BR'), `${formatDuration(stats.projectMinutes)} registradas`) : ''}
     </section>
 
     <div class="section-row">

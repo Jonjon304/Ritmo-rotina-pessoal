@@ -43,12 +43,32 @@ const PROJECT_PRIORITY = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
 const PRIORITY_ORDER = { alta: 0, media: 1, baixa: 2 };
 const ACTIVE_STATUS = ['ideia', 'planejado', 'andamento'];
 
+// Dica de cada parte para os instrumentos padrão; os demais usam um texto geral.
+const PART_HINTS = {
+  bateria: 'levada e viradas',
+  baixo: 'linha e passagens',
+  violao: 'batida ou dedilhado',
+  guitarra: 'riffs e camadas',
+  teclado: 'base e timbres',
+  voz: 'melodia e segunda voz'
+};
+
+// Etapas do modelo, com "Partes dos instrumentos" montada a partir dos instrumentos ativos.
+function templateStages(type) {
+  return PROJECT_TEMPLATES[type].map(([name, items]) =>
+    type === 'musica' && name === 'Partes dos instrumentos'
+      ? [name, instrumentIds().map((id) => `${instName(id)}: ${PART_HINTS[id] || 'parte e passagens'}`)]
+      : [name, items]
+  );
+}
+
 // Etapas sugeridas ao criar um projeto de cada tipo.
 const PROJECT_TEMPLATES = {
   // Tirar uma música existente para tocar (sozinho ou com a banda).
   musica: [
     ['Preparação', ['Ouvir a versão de referência', 'Definir tom e BPM', 'Mapear a estrutura (intro, estrofe, refrão…)', 'Escrever ou conferir a cifra']],
-    ['Partes dos instrumentos', ['Bateria: levada e viradas', 'Baixo: linha e passagens', 'Violão: batida ou dedilhado', 'Guitarra: riffs e camadas', 'Teclado: base e timbres', 'Voz: melodia e segunda voz']],
+    // Os itens desta etapa vêm dos instrumentos ativos (ver templateStages).
+    ['Partes dos instrumentos', []],
     ['Ensaio', ['Tocar cada parte com metrônomo', 'Tocar junto da gravação do início ao fim', 'Ensaio com a banda']],
     ['Pronto para tocar', ['Ajustar dinâmica, entradas e final', 'Gravar um ensaio e ouvir']]
   ],
@@ -108,7 +128,8 @@ function safeUrl(value) {
 }
 
 // Lê os projetos corrigindo qualquer campo inválido.
-function sanitizeProjects(raw) {
+// ids: instrumentos conhecidos (inclui removidos), para guardar as partes das músicas.
+function sanitizeProjects(raw, ids = knownInstrumentIds()) {
   if (!Array.isArray(raw)) return [];
 
   const freshId = idFactory();
@@ -158,12 +179,12 @@ function sanitizeProjects(raw) {
           label: cleanText(link.label, 120),
           url: link.url
         })),
-      music: sanitizeMusic(project.music)
+      music: sanitizeMusic(project.music, ids)
     }));
 }
 
 // Ficha da música: textos livres com tamanho limitado.
-function sanitizeMusic(raw) {
+function sanitizeMusic(raw, ids = knownInstrumentIds()) {
   const music = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const parts = music.parts && typeof music.parts === 'object' ? music.parts : {};
 
@@ -176,7 +197,7 @@ function sanitizeMusic(raw) {
     chords: cleanText(music.chords, 30000),
     transpose: cleanInt(music.transpose, -11, 11, 0),
     parts: Object.fromEntries(
-      INSTRUMENT_IDS.map((id) => [id, cleanText(parts[id], 3000)])
+      ids.map((id) => [id, cleanText(Object.hasOwn(parts, id) ? parts[id] : '', 3000)])
     )
   };
 }
@@ -679,7 +700,7 @@ const normalizeSteps = (steps) => ((((steps % 12) + 12) % 12) + 5) % 12 - 5;
 function musicPanel(project) {
   const music = project.music;
   const tab = musicTab === 'cifra' || isInstrument(musicTab) ? musicTab : 'cifra';
-  const content = tab === 'cifra' ? shownChords(music) : music.parts[tab];
+  const content = tab === 'cifra' ? shownChords(music) : music.parts[tab] || '';
   const key = shownKey(music);
   const offset = music.transpose;
 
@@ -693,7 +714,7 @@ function musicPanel(project) {
   const emptyText =
     tab === 'cifra'
       ? 'Cole a cifra da música: acordes em cima da letra, como nos sites de cifra.'
-      : `O que ${INSTRUMENTS[tab].toLowerCase()} faz nesta música? Levada, linha, riffs, timbres, entradas e pausas.`;
+      : `O que ${esc(instLower(tab))} faz nesta música? Levada, linha, riffs, timbres, entradas e pausas.`;
 
   return `
     <section class="panel music-panel">
@@ -733,10 +754,10 @@ function musicPanel(project) {
         <button class="chip ${tab === 'cifra' ? 'active' : ''}" data-music-tab="cifra" aria-pressed="${tab === 'cifra'}">
           ${icon('note')}Cifra
         </button>
-        ${INSTRUMENT_IDS.map(
+        ${instrumentIds().map(
           (id) => `
           <button class="chip ${tab === id ? 'active' : ''} ${music.parts[id] ? '' : 'unfilled'}" data-music-tab="${id}" aria-pressed="${tab === id}" ${instStyle(id)}>
-            <span class="chip-dot"></span>${INSTRUMENTS[id]}
+            <span class="chip-dot"></span>${instHtml(id)}
           </button>
         `
         ).join('')}
@@ -758,12 +779,12 @@ function openMusicForm(project) {
   if (tab !== 'cifra') {
     openForm({
       eyebrow: project.name.toUpperCase(),
-      title: `Parte: ${INSTRUMENTS[tab]}`,
+      title: `Parte: ${instName(tab)}`,
       wide: true,
       body: `
-        <label for="music-part">O que ${INSTRUMENTS[tab].toLowerCase()} faz nesta música</label>
-        <textarea name="part" id="music-part" class="mono" maxlength="3000" rows="12" placeholder="Ex.: Intro só no chimbal. Estrofe: levada leve com aro. Refrão: caixa cheia e prato de condução. Virada antes do último refrão.">${esc(music.parts[tab])}</textarea>
-        <p class="form-note">Essa parte também aparece no Estúdio, na semana de ${INSTRUMENTS[tab].toLowerCase()}.</p>
+        <label for="music-part">O que ${esc(instLower(tab))} faz nesta música</label>
+        <textarea name="part" id="music-part" class="mono" maxlength="3000" rows="12" placeholder="Ex.: Intro só no chimbal. Estrofe: levada leve com aro. Refrão: caixa cheia e prato de condução. Virada antes do último refrão.">${esc(music.parts[tab] || '')}</textarea>
+        <p class="form-note">Essa parte também aparece no Estúdio, na semana de ${esc(instLower(tab))}.</p>
       `,
       onSubmit(form) {
         project.music.parts[tab] = cleanText(String(form.get('part') || '').replace(/\s+$/, ''), 3000);
@@ -984,7 +1005,7 @@ function openProjectForm(project = null) {
         notes: '',
         stages:
           form.get('template') === 'on'
-            ? PROJECT_TEMPLATES[data.type].map(([stageName, items]) => ({
+            ? templateStages(data.type).map(([stageName, items]) => ({
                 id: uid(),
                 name: stageName,
                 due: '',

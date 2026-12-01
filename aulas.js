@@ -96,3 +96,14 @@ const LESSON_PLANS = {
     { m: 'Musicalidade', t: 'Gravação e autoavaliação', g: 'Grave uma música. Avalie afinação, respiração (onde faltou ar) e dicção.' }
   ]
 };
+
+// Modelo genérico para instrumentos criados pela pessoa.
+// Serve para qualquer instrumento; a ideia é editar depois.
+const GENERIC_LESSON_PLAN = [
+  { m: 'Fundamentos', t: 'Postura, afinação e aquecimento', g: 'Ajuste a postura e afine o instrumento. Faça 5 minutos de aquecimento leve antes de tocar.' },
+  { m: 'Fundamentos', t: 'Ritmo com metrônomo', g: 'Toque notas ou acordes simples em semínimas e colcheias a 60 BPM, contando em voz alta. Suba de 5 em 5 BPM.' },
+  { m: 'Técnica', t: 'Escalas ou exercícios técnicos', g: 'Escolha um exercício básico do instrumento (escala, rudimento ou padrão) e repita devagar até sair limpo.' },
+  { m: 'Técnica', t: 'Leitura de cifra ou partitura', g: 'Leia uma cifra ou partitura simples e toque sem parar, mesmo errando. Marque os trechos difíceis.' },
+  { m: 'Musicalidade', t: 'Tocar junto da música', g: 'Escolha uma música do repertório e toque junto da gravação do início ao fim.' },
+  { m: 'Musicalidade', t: 'Gravação e autoavaliação', g: 'Grave 2 minutos tocando. Ouça e anote o que melhorar no próximo ciclo.' }
+];

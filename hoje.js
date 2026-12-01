@@ -14,8 +14,9 @@ const PERIOD_EMPTY = { manha: 'pela manhã', tarde: 'à tarde', noite: 'à noite
 // Itens do dia: tarefas, aula do estúdio e itens de projeto com data.
 function dayItems(date) {
   const tasks = tasksFor(date);
-  const studio = studioEntry(date);
-  const projectItems = projectEntriesFor(date);
+  // Módulo desligado não coloca itens na agenda (o XP já ganho continua valendo).
+  const studio = moduleOn('studio') ? studioEntry(date) : null;
+  const projectItems = moduleOn('projects') ? projectEntriesFor(date) : [];
 
   const total = tasks.length + (studio ? 1 : 0) + projectItems.length;
   const completed =
@@ -43,6 +44,16 @@ const weeklyLabel = (day) =>
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+// Ex.: "tarefa, aula ou item de projeto concluído", conforme os módulos ligados.
+// A concordância segue a última palavra (item → concluído; tarefa/aula → concluída).
+function xpSources() {
+  const sources = ['tarefa'];
+  if (moduleOn('studio')) sources.push('aula');
+  if (moduleOn('projects')) sources.push('item de projeto');
+  const list = sources.length > 1 ? `${sources.slice(0, -1).join(', ')} ou ${sources[sources.length - 1]}` : sources[0];
+  return `${list} ${moduleOn('projects') ? 'concluído' : 'concluída'}`;
+}
 
 function routine() {
   const day = dayItems(selectedDate);
@@ -73,20 +84,21 @@ function routine() {
     ${dayAlerts(week, isToday, isYesterday)}
     ${weekStrip(week)}
 
-    <div class="today-layout">
+    <div class="today-layout ${moduleOn('projects') ? '' : 'single'}">
       <div class="agenda">
         ${Object.entries(PERIODS).map(([key, period]) => agendaPeriod(key, period, day)).join('')}
         ${agendaProjects(day)}
       </div>
 
-      <aside class="today-side">
-        ${upcomingPanel()}
-        ${activeProjectsPanel()}
-      </aside>
+      ${
+        moduleOn('projects')
+          ? `<aside class="today-side">${upcomingPanel()}${activeProjectsPanel()}</aside>`
+          : ''
+      }
     </div>
 
     <p class="routine-hint">
-      20 XP por tarefa, aula ou item de projeto concluído · 1.000 XP por recompensa
+      20 XP por ${xpSources()} · 1.000 XP por recompensa
     </p>
   `;
 }
@@ -100,7 +112,9 @@ function summaryCards(day, percentage, isToday) {
   const instrument = studioWeekInfo?.instrument;
   const lesson = instrument ? nextLesson(instrument) : null;
 
-  const studioCard = !state.studio.enabled
+  const studioCard = !moduleOn('studio')
+    ? ''
+    : !state.studio.enabled
     ? `
       <button class="stat stat-studio" data-page="estudio">
         <span class="stat-icon">${icon('music')}</span>
@@ -113,13 +127,13 @@ function summaryCards(day, percentage, isToday) {
       <button class="stat stat-studio" data-page="estudio" ${instrument ? instStyle(instrument) : ''}>
         <span class="stat-icon">${icon('music')}</span>
         <span class="stat-label">${instrument ? 'Semana de' : 'Estúdio'}</span>
-        <strong class="stat-text">${instrument ? INSTRUMENTS[instrument] : 'Semana de pausa'}</strong>
+        <strong class="stat-text">${instrument ? instHtml(instrument) : 'Semana de pausa'}</strong>
         <span class="stat-hint">${lesson ? esc(lesson.title) : instrument ? 'Plano concluído' : 'O ciclo continua na próxima semana'}</span>
       </button>
     `;
 
   return `
-    <section class="summary-cards" aria-label="Resumo">
+    <section class="summary-cards" aria-label="Resumo" style="--cards:${studioCard ? 4 : 3}">
       <div class="stat stat-progress ${day.total && day.completed === day.total ? 'complete' : ''}">
         <span class="stat-icon">${icon('check')}</span>
         <span class="stat-label">${isToday ? 'Progresso do dia' : 'Progresso'}</span>
@@ -157,7 +171,9 @@ function summaryCards(day, percentage, isToday) {
 
 function dayAlerts(week, isToday, isYesterday) {
   const alerts = [];
-  const overdue = projectEntriesFor(today()).filter((entry) => entry.overdue && !entry.done).length;
+  const overdue = moduleOn('projects')
+    ? projectEntriesFor(today()).filter((entry) => entry.overdue && !entry.done).length
+    : 0;
 
   if (overdue) {
     alerts.push(`
@@ -423,28 +439,35 @@ function activeProjectsPanel() {
 // ---------- Adicionar rápido (botão "+") ----------
 
 function openQuickAdd() {
+  // Opções conforme os módulos ligados. Só sobrou "Tarefa"? Abre direto.
+  const options = [
+    ['task', 'accent', 'check', 'Tarefa', 'Algo da sua rotina', true],
+    ['item', 'info', 'folder', 'Item de projeto', 'Um passo com data', moduleOn('projects')],
+    ['practice', 'warn', 'music', 'Prática', 'Registrar estudo no estúdio', moduleOn('studio')],
+    ['project', 'xp', 'plus', 'Projeto', 'Música, programação, estudo…', moduleOn('projects')]
+  ].filter((option) => option[5]);
+
+  if (options.length === 1) {
+    openEditor('task', null, currentPeriod());
+    return;
+  }
+
   openForm({
     eyebrow: 'ADICIONAR',
     title: 'O que você quer adicionar?',
     hideSubmit: true,
     body: `
       <div class="quick-grid">
-        <button type="button" class="quick-option" data-quick="task">
-          <span class="quick-icon tone-accent">${icon('check')}</span>
-          <strong>Tarefa</strong><span>Algo da sua rotina</span>
-        </button>
-        <button type="button" class="quick-option" data-quick="item">
-          <span class="quick-icon tone-info">${icon('folder')}</span>
-          <strong>Item de projeto</strong><span>Um passo com data</span>
-        </button>
-        <button type="button" class="quick-option" data-quick="practice">
-          <span class="quick-icon tone-warn">${icon('music')}</span>
-          <strong>Prática</strong><span>Registrar estudo no estúdio</span>
-        </button>
-        <button type="button" class="quick-option" data-quick="project">
-          <span class="quick-icon tone-xp">${icon('plus')}</span>
-          <strong>Projeto</strong><span>Música, programação, estudo…</span>
-        </button>
+        ${options
+          .map(
+            ([key, tone, iconName, title, hint]) => `
+            <button type="button" class="quick-option" data-quick="${key}">
+              <span class="quick-icon tone-${tone}">${icon(iconName)}</span>
+              <strong>${title}</strong><span>${hint}</span>
+            </button>
+          `
+          )
+          .join('')}
       </div>
     `,
     onOpen(form) {
@@ -473,7 +496,7 @@ function openQuickAdd() {
             if (entry && !entry.done) {
               openPracticeForm(today(), entry.instrument, true);
             } else {
-              openPracticeForm(today(), studioWeek(today()).instrument || state.studio.order[0], false);
+              openPracticeForm(today(), studioWeek(today()).instrument || instrumentIds()[0], false);
             }
             break;
           }

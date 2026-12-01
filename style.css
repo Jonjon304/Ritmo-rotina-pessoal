@@ -985,25 +985,23 @@ input[type=checkbox] {
 
 /* ===================== Projetos e Estúdio ===================== */
 
-/* Cores dos instrumentos e dos tipos de projeto. */
+/* Cores dos tipos de projeto.
+   As cores dos instrumentos (--inst-<id>) são geradas pelo app a partir das
+   escolhas da pessoa, num <style id="inst-colors"> (ver applyInstrumentColors). */
 :root {
   --danger:#b04d45;
-  --inst-bateria:#c7703a;
-  --inst-baixo:#5670ad;
-  --inst-violao:#a37a2c;
-  --inst-guitarra:#b24f66;
-  --inst-teclado:#2f8a80;
-  --inst-voz:#8061b0
+  --type-musica:#8061b0;
+  --type-programacao:#5670ad;
+  --type-pessoal:#a85e30;
+  --type-estudo:#2b7f75
 }
 
 body.dark {
   --danger:#e48a80;
-  --inst-bateria:#e9a073;
-  --inst-baixo:#93a9e0;
-  --inst-violao:#d8b56a;
-  --inst-guitarra:#e48ea2;
-  --inst-teclado:#7ccfc4;
-  --inst-voz:#b9a0e3
+  --type-musica:#b9a0e3;
+  --type-programacao:#93a9e0;
+  --type-pessoal:#e9a073;
+  --type-estudo:#7ccfc4
 }
 
 /* Menu com 5 itens: rola na horizontal no celular. */
@@ -1335,10 +1333,10 @@ body.dark {
   height:17px
 }
 
-.type-musica { color:var(--inst-voz); background:color-mix(in srgb,var(--inst-voz) 13%,transparent) }
-.type-programacao { color:var(--inst-baixo); background:color-mix(in srgb,var(--inst-baixo) 13%,transparent) }
-.type-pessoal { color:var(--inst-bateria); background:color-mix(in srgb,var(--inst-bateria) 13%,transparent) }
-.type-estudo { color:var(--inst-teclado); background:color-mix(in srgb,var(--inst-teclado) 13%,transparent) }
+.type-musica { color:var(--type-musica); background:color-mix(in srgb,var(--type-musica) 13%,transparent) }
+.type-programacao { color:var(--type-programacao); background:color-mix(in srgb,var(--type-programacao) 13%,transparent) }
+.type-pessoal { color:var(--type-pessoal); background:color-mix(in srgb,var(--type-pessoal) 13%,transparent) }
+.type-estudo { color:var(--type-estudo); background:color-mix(in srgb,var(--type-estudo) 13%,transparent) }
 
 .status-badge {
   display:inline-block;
@@ -1354,7 +1352,7 @@ body.dark {
 
 .status-andamento { background:var(--accent-soft); color:var(--accent); border-color:transparent }
 .status-concluido { background:var(--accent); color:var(--surface); border-color:transparent }
-.status-pausado { color:var(--inst-bateria) }
+.status-pausado { color:var(--type-pessoal) }
 
 /* Detalhe do projeto. */
 .back-button {
@@ -2426,7 +2424,8 @@ body.dark {
 /* Cartões de resumo. */
 .summary-cards {
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  /* --cards: quantidade de cartões (muda quando um módulo está desligado). */
+  grid-template-columns:repeat(var(--cards,4),minmax(0,1fr));
   gap:12px;
   margin-bottom:14px
 }
@@ -2522,7 +2521,7 @@ button.stat:hover {
 .stat.tone-accent { --tone:var(--accent); --tone-soft:var(--accent-soft); background:var(--surface) }
 .stat.tone-info { --tone:var(--info); --tone-soft:var(--info-soft); background:var(--surface) }
 .stat.tone-xp { --tone:var(--xp); --tone-soft:var(--xp-soft); background:var(--surface) }
-.stat.tone-inst { --tone:var(--inst-voz); --tone-soft:color-mix(in srgb,var(--inst-voz) 14%,transparent); background:var(--surface) }
+.stat.tone-inst { --tone:var(--type-musica); --tone-soft:color-mix(in srgb,var(--type-musica) 14%,transparent); background:var(--surface) }
 
 /* Alertas. */
 .alerts {
@@ -2587,6 +2586,11 @@ button.stat:hover {
   grid-template-columns:minmax(0,1fr) 310px;
   gap:20px;
   align-items:start
+}
+
+/* Sem o módulo Projetos não há coluna lateral. */
+.today-layout.single {
+  grid-template-columns:minmax(0,1fr)
 }
 
 /* Itens de grade podem encolher: textos longos cortam com "…" em vez de alargar a tela. */
@@ -2810,6 +2814,10 @@ button.stat:hover {
   gap:10px
 }
 
+.quick-grid>:last-child:nth-child(odd) {
+  grid-column:1 / -1
+}
+
 .quick-option {
   display:flex;
   flex-direction:column;
@@ -3008,7 +3016,7 @@ button.stat:hover {
 
 .progress-stats {
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-columns:repeat(var(--cards,4),minmax(0,1fr));
   gap:12px;
   margin-bottom:8px
 }
@@ -3051,6 +3059,11 @@ button.stat:hover {
   .progress-stats {
     grid-template-columns:repeat(2,minmax(0,1fr))
   }
+  /* Número ímpar de cartões: o último ocupa a linha inteira. */
+  .summary-cards>:last-child:nth-child(odd),
+  .progress-stats>:last-child:nth-child(odd) {
+    grid-column:1 / -1
+  }
   .today-layout {
     grid-template-columns:1fr
   }
@@ -3081,7 +3094,8 @@ button.stat:hover {
     bottom:0;
     z-index:30;
     display:grid;
-    grid-template-columns:repeat(4,1fr);
+    /* --nav-items: itens visíveis (módulos desligados saem do menu). */
+    grid-template-columns:repeat(var(--nav-items,4),minmax(0,1fr));
     gap:4px;
     margin:0;
     padding:6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -3215,4 +3229,314 @@ button.stat:hover {
 
 @media (prefers-reduced-motion:reduce) {
   dialog[open] { animation:none }
+}
+
+
+/* ===================== V2: módulos e instrumentos ===================== */
+
+.button.small {
+  padding:7px 11px;
+  font-size:11px
+}
+
+/* Módulos (Configurações). */
+.module-list {
+  display:grid;
+  margin-top:14px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow:hidden
+}
+
+.module-row {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:12px 14px;
+  margin:0;
+  cursor:pointer
+}
+
+.module-row+.module-row {
+  border-top:1px solid var(--border)
+}
+
+.module-icon {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border-radius:9px;
+  background:var(--accent-soft);
+  color:var(--accent);
+  flex-shrink:0
+}
+
+.module-icon svg {
+  width:18px;
+  height:18px
+}
+
+.module-info {
+  display:grid;
+  gap:2px;
+  flex:1;
+  min-width:0
+}
+
+.module-info strong {
+  font-size:13px
+}
+
+.module-info small {
+  color:var(--muted);
+  font-size:11px;
+  line-height:1.5
+}
+
+/* Interruptor (checkbox com aparência de chave liga/desliga). */
+input.switch {
+  appearance:none;
+  -webkit-appearance:none;
+  position:relative;
+  width:42px;
+  height:24px;
+  margin:0;
+  border-radius:24px;
+  background:var(--border);
+  flex-shrink:0;
+  cursor:pointer;
+  transition:background .15s
+}
+
+input.switch::after {
+  content:'';
+  position:absolute;
+  top:3px;
+  left:3px;
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  background:var(--surface);
+  box-shadow:0 1px 3px #0003;
+  transition:transform .15s
+}
+
+input.switch:checked {
+  background:var(--accent)
+}
+
+input.switch:checked::after {
+  transform:translateX(18px)
+}
+
+input.switch:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px
+}
+
+/* Instrumentos (Configurações). */
+.inst-list {
+  display:grid;
+  margin-top:14px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow:hidden
+}
+
+.inst-row {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+  padding:8px 8px 8px 14px
+}
+
+.inst-row+.inst-row {
+  border-top:1px solid var(--border)
+}
+
+.inst-swatch {
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  background:var(--inst);
+  flex-shrink:0
+}
+
+.inst-row-info {
+  display:grid;
+  gap:1px;
+  flex:1;
+  min-width:0
+}
+
+.inst-row-info strong {
+  font-size:13px;
+  color:var(--inst);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+
+.inst-row-info small {
+  color:var(--muted);
+  font-size:11px
+}
+
+.inst-archived {
+  margin-top:14px
+}
+
+.inst-archived summary {
+  cursor:pointer;
+  font-size:12px;
+  font-weight:600;
+  color:var(--muted);
+  padding:6px 0
+}
+
+.inst-archived .subtext {
+  margin-top:4px
+}
+
+.inst-archived .inst-row {
+  opacity:.85
+}
+
+.manage-instruments {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  margin-top:10px
+}
+
+.manage-instruments svg {
+  width:14px;
+  height:14px
+}
+
+/* Escolha de cor do instrumento. */
+.color-field {
+  border:0;
+  padding:0;
+  margin:4px 0 0;
+  min-width:0
+}
+
+.color-field legend {
+  font-size:12px;
+  font-weight:600;
+  margin-bottom:8px
+}
+
+.swatches {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px
+}
+
+.swatch {
+  position:relative;
+  display:inline-grid;
+  margin:0;
+  cursor:pointer
+}
+
+.swatch input {
+  position:absolute;
+  opacity:0;
+  width:100%;
+  height:100%;
+  margin:0;
+  cursor:pointer
+}
+
+.swatch span {
+  display:grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  border-radius:50%;
+  background:var(--sw-l);
+  border:2px solid var(--surface);
+  box-shadow:0 0 0 1px var(--border)
+}
+
+body.dark .swatch span {
+  background:var(--sw-d)
+}
+
+.swatch input:checked + span {
+  box-shadow:0 0 0 2px var(--text)
+}
+
+.swatch input:focus-visible + span {
+  outline:2px solid var(--accent);
+  outline-offset:3px
+}
+
+.swatch-custom span,
+body.dark .swatch-custom span {
+  background:var(--bg);
+  color:var(--muted);
+  border:1px dashed var(--muted);
+  box-shadow:none
+}
+
+.swatch-custom span svg {
+  width:16px;
+  height:16px
+}
+
+.custom-color {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin-top:12px
+}
+
+.custom-color label {
+  margin:0
+}
+
+.custom-color input[type=color] {
+  width:52px;
+  height:34px;
+  padding:2px;
+  border:1px solid var(--border);
+  border-radius:7px;
+  background:var(--surface);
+  cursor:pointer
+}
+
+/* Prévia da cor nos dois temas. */
+.inst-preview {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:8px;
+  margin-top:16px
+}
+
+.preview-theme {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:12px 8px;
+  border-radius:8px;
+  border:1px solid var(--border)
+}
+
+.preview-light {
+  background:#fff;
+  --inst:var(--prev-l)
+}
+
+.preview-dark {
+  background:#1d2622;
+  --inst:var(--prev-d)
+}
+
+.inst-preview + .form-note {
+  margin-top:8px
 }

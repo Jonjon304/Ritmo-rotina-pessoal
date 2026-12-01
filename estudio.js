@@ -16,38 +16,207 @@
 //   (20 XP) e um registro em "logs". Práticas extras geram só o registro.
 // ===================================================================
 
-const INSTRUMENTS = {
-  bateria: 'Bateria',
-  baixo: 'Baixo',
-  violao: 'Violão',
-  guitarra: 'Guitarra',
-  teclado: 'Teclado',
-  voz: 'Voz'
-};
+// ---------- Instrumentos ----------
+// Os instrumentos ficam no estado (studio.instruments) e podem ser criados,
+// renomeados, recoloridos e removidos. Remover só arquiva (archived: true):
+// o histórico, o plano de aulas e as partes das músicas continuam guardados.
+//
+// Os 6 instrumentos da V1 mantêm os ids antigos ('bateria', 'baixo'...),
+// usados em order, inactive, overrides, lessons, logs e music.parts.
+// Instrumentos novos recebem um id aleatório "i-xxxxxx" que nunca muda.
 
-const INSTRUMENT_IDS = Object.keys(INSTRUMENTS);
+const MAX_INSTRUMENTS = 20; // ativos ao mesmo tempo
+const MAX_INSTRUMENT_NAME = 30;
 const STUDIO_ID = 'studio';
-const isInstrument = (value) =>
-  typeof value === 'string' && Object.hasOwn(INSTRUMENTS, value);
+
+const DEFAULT_INSTRUMENTS = [
+  { id: 'bateria', name: 'Bateria', color: '#c7703a' },
+  { id: 'baixo', name: 'Baixo', color: '#5670ad' },
+  { id: 'violao', name: 'Violão', color: '#a37a2c' },
+  { id: 'guitarra', name: 'Guitarra', color: '#b24f66' },
+  { id: 'teclado', name: 'Teclado', color: '#2f8a80' },
+  { id: 'voz', name: 'Voz', color: '#8061b0' }
+];
+
+const LEGACY_INSTRUMENT_IDS = DEFAULT_INSTRUMENTS.map((entry) => entry.id);
+
+// Paleta sugerida. "dark" é o tom escolhido à mão para o tema escuro;
+// no tema claro a cor é escurecida automaticamente até ficar legível.
+const INSTRUMENT_PALETTE = [
+  { color: '#c7703a', name: 'Laranja', dark: '#e9a073' },
+  { color: '#5670ad', name: 'Azul-anil', dark: '#93a9e0' },
+  { color: '#a37a2c', name: 'Mostarda', dark: '#d8b56a' },
+  { color: '#b24f66', name: 'Vinho', dark: '#e48ea2' },
+  { color: '#2f8a80', name: 'Verde-água', dark: '#7ccfc4' },
+  { color: '#8061b0', name: 'Roxo', dark: '#b9a0e3' },
+  { color: '#3f8a4a', name: 'Verde', dark: '#7fc98a' },
+  { color: '#c24a3d', name: 'Vermelho', dark: '#ec968c' },
+  { color: '#3b82b8', name: 'Azul', dark: '#86bde6' },
+  { color: '#b0569c', name: 'Magenta', dark: '#df98cf' },
+  { color: '#6b7a2a', name: 'Oliva', dark: '#b4c46a' },
+  { color: '#5a6878', name: 'Ardósia', dark: '#a8b4c2' }
+];
+
+const validInstrumentId = (value) =>
+  typeof value === 'string' &&
+  (LEGACY_INSTRUMENT_IDS.includes(value) || /^i-[a-z0-9]{4,20}$/.test(value));
+
+const validColor = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+// Catálogo completo (inclui os removidos) e consultas por id.
+const instrumentById = (id) => state.studio.instruments.find((entry) => entry.id === id) || null;
+// Instrumento ativo (não removido): o único tipo que aparece em escolhas da interface.
+const isInstrument = (id) => {
+  const entry = typeof id === 'string' ? instrumentById(id) : null;
+  return Boolean(entry && !entry.archived);
+};
+const instName = (id) => instrumentById(id)?.name || 'Instrumento removido';
+// Nome para usar no meio da frase ("semana de violão"). Siglas e nomes com
+// maiúsculas no meio (ex.: "MPC", "Teclado Yamaha") ficam como foram escritos.
+const instLower = (id) => {
+  const name = instName(id);
+  return /[A-ZÀ-Ý]/.test(name.slice(1)) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+};
+// Nome já escapado, para HTML.
+const instHtml = (id) => esc(instName(id));
+// Ids ativos na ordem escolhida (order só contém instrumentos ativos).
+const instrumentIds = () => state.studio.order;
+const knownInstrumentIds = () => state.studio.instruments.map((entry) => entry.id);
+const archivedInstruments = () => state.studio.instruments.filter((entry) => entry.archived);
+
+function newInstrumentId() {
+  const used = new Set(knownInstrumentIds());
+  let id;
+  do {
+    id = 'i-' + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+  } while (used.has(id) || !validInstrumentId(id));
+  return id;
+}
+
+// ---------- Cores com contraste garantido ----------
+// Contraste (WCAG) = diferença de luminosidade entre texto e fundo.
+// Meta: 4,5:1 no tema claro (texto pequeno) e 6:1 no escuro (tons mais suaves).
+
+const LIGHT_BACKGROUNDS = ['#ffffff', '#f8f9fb'];
+const DARK_BACKGROUNDS = ['#1d2622', '#151c1a'];
+
+const hexToRgb = (hex) => [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
+
+function luminance(hex) {
+  const [r, g, b] = hexToRgb(hex)
+    .map((value) => value / 255)
+    .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(first, second) {
+  const [high, low] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function hexToHsl(hex) {
+  const [r, g, b] = hexToRgb(hex).map((value) => value / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = (max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6;
+  return [h, s, l];
+}
+
+function hslToHex([h, s, l]) {
+  const channel = (n) => {
+    const k = (n + h * 12) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return '#' + channel(0) + channel(8) + channel(4);
+}
+
+// Escurece (direction -1) ou clareia (+1) a cor até atingir o contraste mínimo
+// contra todos os fundos informados. Mantém o tom e a saturação.
+function fitContrast(hex, backgrounds, target, direction) {
+  const [h, s] = hexToHsl(hex);
+  let l = hexToHsl(hex)[2];
+  let result = hex.toLowerCase();
+
+  for (let step = 0; step < 100; step++) {
+    if (Math.min(...backgrounds.map((bg) => contrast(result, bg))) >= target) break;
+    l = Math.max(0, Math.min(1, l + direction * 0.01));
+    result = hslToHex([h, s, l]);
+  }
+  return result;
+}
+
+const colorCache = new Map();
+
+// Versões da cor para cada tema: { light, dark }.
+function instrumentColors(color) {
+  const key = color.toLowerCase();
+  if (!colorCache.has(key)) {
+    const preset = INSTRUMENT_PALETTE.find((entry) => entry.color === key);
+    colorCache.set(key, {
+      light: fitContrast(key, LIGHT_BACKGROUNDS, 4.5, -1),
+      dark: preset ? preset.dark : fitContrast(key, DARK_BACKGROUNDS, 6, 1)
+    });
+  }
+  return colorCache.get(key);
+}
+
+// Gera as variáveis --inst-<id> dos dois temas num <style> próprio.
+// O CSS continua usando var(--inst-<id>); a troca de tema não exige redesenhar.
+// Seguro: ids e cores passam pela limpeza (só a-z, 0-9, "-" e #rrggbb).
+let instrumentCss = '';
+
+function applyInstrumentColors() {
+  const rules = state.studio.instruments.map((entry) => [entry.id, instrumentColors(entry.color)]);
+  const css =
+    `:root{${rules.map(([id, colors]) => `--inst-${id}:${colors.light}`).join(';')}}` +
+    `body.dark{${rules.map(([id, colors]) => `--inst-${id}:${colors.dark}`).join(';')}}`;
+
+  if (css === instrumentCss) return;
+  instrumentCss = css;
+
+  let element = document.getElementById('inst-colors');
+  if (!element) {
+    element = document.createElement('style');
+    element.id = 'inst-colors';
+    document.head.append(element);
+  }
+  element.textContent = css;
+}
 
 // Instrumento aberto no "Plano de aulas".
 let studioTab = null;
 
+const lessonFromTemplate = (lesson) => ({
+  id: uid(),
+  module: lesson.m,
+  title: lesson.t,
+  goal: lesson.g,
+  done: ''
+});
+
+// Plano padrão dos instrumentos da V1; instrumentos novos começam vazios.
 function defaultLessons(instrument) {
-  return LESSON_PLANS[instrument].map((lesson) => ({
-    id: uid(),
-    module: lesson.m,
-    title: lesson.t,
-    goal: lesson.g,
-    done: ''
-  }));
+  return (LESSON_PLANS[instrument] || []).map(lessonFromTemplate);
 }
+
+const hasDefaultPlan = (instrument) => Object.hasOwn(LESSON_PLANS, instrument);
+
+const genericLessons = () => GENERIC_LESSON_PLAN.map(lessonFromTemplate);
 
 function defaultStudio() {
   return {
     enabled: false,
     start: '',
-    order: [...INSTRUMENT_IDS],
+    instruments: DEFAULT_INSTRUMENTS.map((entry) => ({ ...entry })),
+    order: [...LEGACY_INSTRUMENT_IDS],
     inactive: [],
     days: [1, 2, 3, 4, 5],
     time: '19:00',
@@ -55,10 +224,56 @@ function defaultStudio() {
     duration: 45,
     overrides: {},
     lessons: Object.fromEntries(
-      INSTRUMENT_IDS.map((id) => [id, defaultLessons(id)])
+      LEGACY_INSTRUMENT_IDS.map((id) => [id, defaultLessons(id)])
     ),
     logs: []
   };
+}
+
+// Lê o catálogo de instrumentos. Dados da V1 (sem catálogo) recebem os 6 padrões.
+function sanitizeInstruments(raw) {
+  if (!Array.isArray(raw)) {
+    return DEFAULT_INSTRUMENTS.map((entry) => ({ ...entry }));
+  }
+
+  const seen = new Set();
+  const list = [];
+
+  raw.slice(0, 200).forEach((entry) => {
+    if (!entry || typeof entry !== 'object' || !validInstrumentId(entry.id) || seen.has(entry.id)) {
+      return;
+    }
+
+    const name = cleanText(entry.name, MAX_INSTRUMENT_NAME).replace(/\s+/g, ' ').trim();
+    if (!name) return;
+
+    seen.add(entry.id);
+    list.push({
+      id: entry.id,
+      name,
+      color: validColor(entry.color)
+        ? entry.color.toLowerCase()
+        : INSTRUMENT_PALETTE[list.length % INSTRUMENT_PALETTE.length].color,
+      ...(entry.archived === true && { archived: true })
+    });
+  });
+
+  // Limite de ativos: o excedente é arquivado (nada é apagado).
+  let active = 0;
+  list.forEach((entry) => {
+    if (!entry.archived && ++active > MAX_INSTRUMENTS) entry.archived = true;
+  });
+
+  if (!list.length) {
+    return DEFAULT_INSTRUMENTS.map((entry) => ({ ...entry }));
+  }
+
+  // Sempre fica pelo menos um instrumento ativo.
+  if (!list.some((entry) => !entry.archived)) {
+    delete list[0].archived;
+  }
+
+  return list;
 }
 
 // Lê os dados do estúdio corrigindo qualquer campo inválido.
@@ -70,8 +285,13 @@ function sanitizeStudio(raw) {
   const unique = (list, valid) =>
     Array.isArray(list) ? [...new Set(list.filter(valid))] : [];
 
-  const order = unique(raw.order, isInstrument);
-  INSTRUMENT_IDS.forEach((id) => order.includes(id) || order.push(id));
+  const instruments = sanitizeInstruments(raw.instruments);
+  const known = new Set(instruments.map((entry) => entry.id));
+  const activeIds = instruments.filter((entry) => !entry.archived).map((entry) => entry.id);
+  const isActive = (id) => activeIds.includes(id);
+
+  const order = unique(raw.order, isActive);
+  activeIds.forEach((id) => order.includes(id) || order.push(id));
 
   const overrides = {};
 
@@ -82,7 +302,7 @@ function sanitizeStudio(raw) {
         if (
           validDateKey(key) &&
           parseKey(key).getDay() === 1 &&
-          (value === 'skip' || isInstrument(value))
+          (value === 'skip' || known.has(value))
         ) {
           overrides[key] = value;
         }
@@ -92,8 +312,8 @@ function sanitizeStudio(raw) {
   const freshId = idFactory();
   const lessons = {};
 
-  INSTRUMENT_IDS.forEach((instrument) => {
-    const list = raw.lessons?.[instrument];
+  instruments.forEach(({ id: instrument }) => {
+    const list = Object.hasOwn(raw.lessons || {}, instrument) ? raw.lessons[instrument] : null;
 
     lessons[instrument] = Array.isArray(list)
       ? list
@@ -119,7 +339,7 @@ function sanitizeStudio(raw) {
           (log) =>
             log && typeof log === 'object' &&
             validDateKey(log.date) &&
-            isInstrument(log.instrument)
+            known.has(log.instrument)
         )
         .map((log) => ({
           id: freshId(log.id),
@@ -143,8 +363,9 @@ function sanitizeStudio(raw) {
   return {
     enabled: raw.enabled === true && Boolean(start),
     start: start ? dateKey(weekStart(parseKey(start))) : '',
+    instruments,
     order,
-    inactive: unique(raw.inactive, isInstrument),
+    inactive: unique(raw.inactive, isActive),
     days: unique(raw.days, (day) => Number.isInteger(day) && day >= 0 && day <= 6),
     time:
       typeof raw.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.time)
@@ -248,7 +469,7 @@ const instStyle = (instrument) => `style="--inst:var(--inst-${instrument})"`;
 // Linha do estúdio dentro de "Minha rotina".
 function studioRow(entry) {
   const available = canComplete(entry.date);
-  const name = INSTRUMENTS[entry.instrument];
+  const name = instHtml(entry.instrument);
   const lesson = entry.done ? null : nextLesson(entry.instrument);
 
   const detail = entry.done
@@ -320,7 +541,7 @@ function studioPage() {
 
 function studioIntro() {
   const paused = Boolean(state.studio.start);
-  const cycle = studioCycle().map((id) => INSTRUMENTS[id]).join(' → ');
+  const cycle = studioCycle().map(instHtml).join(' → ');
 
   return `
     <section class="panel studio-intro">
@@ -351,7 +572,7 @@ function studioThisWeek() {
     return `
       <section class="panel studio-intro">
         <h2>O ciclo começa em ${shortDate(parseKey(studio.start))}</h2>
-        <p class="subtext">Primeiro instrumento: ${INSTRUMENTS[studioCycle()[0]] || '—'}.</p>
+        <p class="subtext">Primeiro instrumento: ${studioCycle().length ? instHtml(studioCycle()[0]) : '—'}.</p>
       </section>
     `;
   }
@@ -409,7 +630,7 @@ function studioThisWeek() {
     <section class="studio-hero" ${instStyle(instrument)}>
       <div class="studio-hero-main">
         <p class="eyebrow">ESTA SEMANA · ${weekRange(week.monday)}${week.override ? ' · TROCADA' : ''}</p>
-        <h2>${INSTRUMENTS[instrument]}</h2>
+        <h2>${instHtml(instrument)}</h2>
         <p class="subtext">
           ${practiceDays.map((date) => SHORT[date.getDay()]).join(', ') || 'Sem dias definidos'}
           ${studio.time ? ` · ${studio.time}` : ''} · ${studio.duration} min
@@ -447,7 +668,7 @@ function studioThisWeek() {
             `
             : `
               <p class="eyebrow">PLANO CONCLUÍDO</p>
-              <h3>Todas as aulas de ${INSTRUMENTS[instrument].toLowerCase()} foram feitas</h3>
+              <h3>Todas as aulas de ${esc(instLower(instrument))} foram feitas</h3>
               <p class="lesson-goal">Adicione novas aulas no plano abaixo ou use a semana para revisar e tocar repertório.</p>
             `
         }
@@ -460,20 +681,20 @@ function studioThisWeek() {
 
 // Músicas dos projetos ativos com a parte do instrumento da semana.
 function studioRepertoire(instrument) {
-  if (!instrument) return '';
+  if (!instrument || !moduleOn('projects')) return '';
 
   const songs = state.projects.filter(
     (project) => project.type === 'musica' && ACTIVE_STATUS.includes(project.status)
   );
   if (!songs.length) return '';
 
-  const name = INSTRUMENTS[instrument].toLowerCase();
+  const name = esc(instLower(instrument));
 
   return `
     <section class="panel studio-panel">
       <div class="panel-head">
         <div>
-          <h2>Repertório · ${INSTRUMENTS[instrument]}</h2>
+          <h2>Repertório · ${instHtml(instrument)}</h2>
           <p class="subtext">O que ${name} faz em cada música dos seus projetos ativos.</p>
         </div>
       </div>
@@ -516,7 +737,7 @@ function studioSchedule() {
             week.skipped
               ? '<span class="badge muted">Pausa</span>'
               : week.instrument
-                ? `<span class="inst-badge" ${instStyle(week.instrument)}>${INSTRUMENTS[week.instrument]}</span>`
+                ? `<span class="inst-badge" ${instStyle(week.instrument)}>${instHtml(week.instrument)}</span>`
                 : `<span class="badge muted">${week.beforeStart ? 'Antes do início' : '—'}</span>`
           }
           ${week.override && !week.skipped ? '<span class="badge">Trocada</span>' : ''}
@@ -545,7 +766,7 @@ function studioSchedule() {
       <div class="panel-head">
         <div>
           <h2>Cronograma</h2>
-          <p class="subtext">Próximas 8 semanas · ciclo: ${studioCycle().map((id) => INSTRUMENTS[id]).join(' → ')}</p>
+          <p class="subtext">Próximas 8 semanas · ciclo: ${studioCycle().map(instHtml).join(' → ')}</p>
         </div>
       </div>
       <div class="schedule-list">${rows}</div>
@@ -614,7 +835,7 @@ function studioLessons() {
             const done = studio.lessons[id].filter((lesson) => lesson.done).length;
             return `
               <button class="chip ${id === studioTab ? 'active' : ''}" data-studio-tab="${id}" aria-pressed="${id === studioTab}" ${instStyle(id)}>
-                <span class="chip-dot"></span>${INSTRUMENTS[id]} <small>${done}/${total}</small>
+                <span class="chip-dot"></span>${instHtml(id)} <small>${done}/${total}</small>
               </button>
             `;
           })
@@ -622,15 +843,26 @@ function studioLessons() {
       </div>
 
       <div class="lesson-progress">
-        <div class="progress" role="progressbar" aria-label="Progresso do plano de ${INSTRUMENTS[studioTab]}" aria-valuenow="${percentage}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress" role="progressbar" aria-label="Progresso do plano de ${instHtml(studioTab)}" aria-valuenow="${percentage}" aria-valuemin="0" aria-valuemax="100">
           <span style="width:${percentage}%"></span>
         </div>
         <span>${doneCount} de ${lessons.length} aulas · ${percentage}%</span>
       </div>
 
-      ${lessons.length ? `<ol class="lesson-list">${list}</ol>` : '<div class="empty">Nenhuma aula neste plano.</div>'}
+      ${
+        lessons.length
+          ? `<ol class="lesson-list">${list}</ol>`
+          : `<div class="empty">
+              Nenhuma aula neste plano. Crie suas aulas ou comece com um modelo genérico de 6 aulas.
+              <br><button class="text-button" data-studio="lessons-generic">Usar modelo genérico</button>
+            </div>`
+      }
 
-      <button class="text-button reset-plan" data-studio="lessons-reset">Restaurar plano padrão de ${INSTRUMENTS[studioTab].toLowerCase()}</button>
+      ${
+        hasDefaultPlan(studioTab)
+          ? `<button class="text-button reset-plan" data-studio="lessons-reset">Restaurar plano padrão de ${esc(instLower(studioTab))}</button>`
+          : ''
+      }
     </section>
   `;
 }
@@ -638,15 +870,28 @@ function studioLessons() {
 function studioHistory() {
   const studio = state.studio;
 
-  const stats = studio.order
+  // Registros agrupados por instrumento (uma passada só pela lista).
+  const byInstrument = new Map();
+  studio.logs.forEach((log) => {
+    if (!byInstrument.has(log.instrument)) byInstrument.set(log.instrument, []);
+    byInstrument.get(log.instrument).push(log);
+  });
+
+  // Ativos na ordem do ciclo; removidos só aparecem se tiverem histórico.
+  const shown = [
+    ...studio.order,
+    ...archivedInstruments().map((entry) => entry.id).filter((id) => byInstrument.has(id))
+  ];
+
+  const stats = shown
     .map((id) => {
-      const logs = studio.logs.filter((log) => log.instrument === id);
+      const logs = byInstrument.get(id) || [];
       const minutes = logs.reduce((sum, log) => sum + log.minutes, 0);
       const lastBpm = [...logs].reverse().find((log) => log.bpm)?.bpm;
 
       return `
         <div class="stat-card" ${instStyle(id)}>
-          <p class="stat-name"><span class="chip-dot"></span>${INSTRUMENTS[id]}</p>
+          <p class="stat-name"><span class="chip-dot"></span>${instHtml(id)}${isInstrument(id) ? '' : ' <small>(removido)</small>'}</p>
           <strong>${formatDuration(minutes)}</strong>
           <p class="subtext">${logs.length} ${logs.length === 1 ? 'sessão' : 'sessões'}${lastBpm ? ` · ${lastBpm} BPM` : ''}</p>
         </div>
@@ -681,7 +926,7 @@ function studioHistory() {
                   <div class="log-row">
                     <div class="log-main">
                       <p>
-                        <span class="inst-badge" ${instStyle(log.instrument)}>${INSTRUMENTS[log.instrument]}</span>
+                        <span class="inst-badge" ${instStyle(log.instrument)}>${instHtml(log.instrument)}</span>
                         ${esc(log.lessonTitle || 'Prática livre')}
                         ${log.lessonDone ? '<span class="badge">Aula concluída</span>' : ''}
                         ${log.xp ? '<span class="badge xp">+20 XP</span>' : ''}
@@ -768,11 +1013,11 @@ function openStudioSettings() {
             <div class="order-row" data-id="${id}" ${instStyle(id)}>
               <label class="checkbox-label">
                 <input type="checkbox" name="active" value="${id}" ${studio.inactive.includes(id) ? '' : 'checked'}>
-                <span class="chip-dot"></span>${INSTRUMENTS[id]}
+                <span class="chip-dot"></span>${instHtml(id)}
               </label>
               <span class="row-actions">
-                <button type="button" class="icon-button" data-order-move="-1" aria-label="Mover ${INSTRUMENTS[id]} para cima">${icon('up')}</button>
-                <button type="button" class="icon-button" data-order-move="1" aria-label="Mover ${INSTRUMENTS[id]} para baixo">${icon('down')}</button>
+                <button type="button" class="icon-button" data-order-move="-1" aria-label="Mover ${instHtml(id)} para cima">${icon('up')}</button>
+                <button type="button" class="icon-button" data-order-move="1" aria-label="Mover ${instHtml(id)} para baixo">${icon('down')}</button>
               </span>
             </div>
           `
@@ -780,6 +1025,7 @@ function openStudioSettings() {
           .join('')}
       </div>
       <p class="form-note">Desmarque para tirar um instrumento do ciclo. Mudar a ordem ou o início recalcula o cronograma (o histórico não muda).</p>
+      <button type="button" class="text-button manage-instruments" data-page="configuracoes" data-scroll="instruments-panel">${icon('settings')}Adicionar, renomear ou mudar a cor dos instrumentos</button>
     `,
     onOpen(form) {
       const orderList = form.querySelector('#studio-order');
@@ -821,7 +1067,7 @@ function openStudioSettings() {
       const order = [...element.querySelectorAll('.order-row')]
         .map((row) => row.dataset.id)
         .filter(isInstrument);
-      INSTRUMENT_IDS.forEach((id) => order.includes(id) || order.push(id));
+      instrumentIds().forEach((id) => order.includes(id) || order.push(id));
 
       const start = form.get('start');
       const studio = state.studio;
@@ -835,7 +1081,7 @@ function openStudioSettings() {
       studio.duration = cleanInt(duration, 5, 600, 45);
       studio.start = dateKey(weekStart(validDateKey(start) ? parseKey(start) : today()));
       studio.order = order;
-      studio.inactive = INSTRUMENT_IDS.filter((id) => !active.includes(id));
+      studio.inactive = order.filter((id) => !active.includes(id));
       studioTab = null; // o plano de aulas volta para o instrumento da semana
 
       commit('Cronograma do estúdio salvo.');
@@ -856,8 +1102,8 @@ function openPracticeForm(date, instrument, withXp) {
 
       ${chipField(
         'instrument',
-        INSTRUMENT_IDS.map((id) => [id, `<i class="chip-dot"></i>${INSTRUMENTS[id]}`, instStyle(id)]),
-        instrument,
+        instrumentIds().map((id) => [id, `<i class="chip-dot"></i>${instHtml(id)}`, instStyle(id)]),
+        isInstrument(instrument) ? instrument : instrumentIds()[0],
         'Instrumento'
       )}
 
@@ -928,7 +1174,8 @@ function openPracticeForm(date, instrument, withXp) {
     },
     onSubmit(form) {
       const studio = state.studio;
-      const chosen = cleanChoice(form.get('instrument'), INSTRUMENTS, instrument);
+      const picked = form.get('instrument');
+      const chosen = isInstrument(picked) ? picked : instrumentIds()[0];
       const minutes = cleanInt(Number(form.get('minutes')), 1, 1440, studio.duration);
       const bpm = cleanInt(Number(form.get('bpm')), 20, 400, 0);
 
@@ -1014,15 +1261,15 @@ function openSwapForm(weekKey) {
       <p class="form-intro">Semana de ${weekRange(week.monday)}</p>
       ${chipField(
         'instrument',
-        INSTRUMENT_IDS.map((id) => [id, `<i class="chip-dot"></i>${INSTRUMENTS[id]}${id === week.scheduled ? ' <small>(cronograma)</small>' : ''}`, instStyle(id)]),
+        instrumentIds().map((id) => [id, `<i class="chip-dot"></i>${instHtml(id)}${id === week.scheduled ? ' <small>(cronograma)</small>' : ''}`, instStyle(id)]),
         week.instrument,
         'Instrumento desta semana'
       )}
       <p class="form-note">A troca vale só para esta semana. O ciclo segue normalmente nas próximas.</p>
     `,
     onSubmit(form) {
-      const instrument = cleanChoice(form.get('instrument'), INSTRUMENTS, null);
-      if (!instrument) return;
+      const instrument = form.get('instrument');
+      if (!isInstrument(instrument)) return;
 
       if (instrument === week.scheduled) {
         delete state.studio.overrides[weekKey];
@@ -1030,7 +1277,7 @@ function openSwapForm(weekKey) {
         state.studio.overrides[weekKey] = instrument;
       }
 
-      commit(`Semana de ${INSTRUMENTS[instrument].toLowerCase()}.`);
+      commit(`Semana de ${instLower(instrument)}.`);
     }
   });
 }
@@ -1044,7 +1291,7 @@ function openLessonForm(lessonId = null) {
   const modules = [...new Set(lessons.map((entry) => entry.module).filter(Boolean))];
 
   openForm({
-    eyebrow: `PLANO DE ${INSTRUMENTS[instrument].toUpperCase()}`,
+    eyebrow: `PLANO DE ${instName(instrument).toUpperCase()}`,
     title: lesson ? 'Editar aula' : 'Nova aula',
     body: `
       <label for="lesson-title">Título</label>
@@ -1095,6 +1342,279 @@ function openLessonForm(lessonId = null) {
   });
 }
 
+// ---------- Instrumentos: gerenciar (Configurações) ----------
+
+function instrumentsPanel() {
+  const studio = state.studio;
+  const counts = new Map();
+  studio.logs.forEach((log) => counts.set(log.instrument, (counts.get(log.instrument) || 0) + 1));
+
+  const row = (id, archived) => {
+    const lessons = studio.lessons[id] || [];
+    const practices = counts.get(id) || 0;
+    const details = [
+      lessons.length ? `${lessons.length} ${lessons.length === 1 ? 'aula' : 'aulas'}` : 'Sem aulas',
+      practices ? `${practices} ${practices === 1 ? 'prática' : 'práticas'}` : '',
+      !archived && moduleOn('studio') && studio.inactive.includes(id) ? 'fora do ciclo' : ''
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    return `
+      <div class="inst-row" ${instStyle(id)}>
+        <span class="inst-swatch" aria-hidden="true"></span>
+        <span class="inst-row-info">
+          <strong>${instHtml(id)}</strong>
+          <small>${details}</small>
+        </span>
+        <span class="row-actions">
+          ${
+            archived
+              ? `<button class="button secondary small" data-inst-restore="${id}">${icon('repeat')}Restaurar</button>`
+              : `
+                <button class="icon-button" data-inst-edit="${id}" aria-label="Editar ${instHtml(id)}" title="Editar">${icon('edit')}</button>
+                <button class="icon-button" data-inst-remove="${id}" aria-label="Remover ${instHtml(id)}" title="Remover">${icon('trash')}</button>
+              `
+          }
+        </span>
+      </div>
+    `;
+  };
+
+  const archived = archivedInstruments();
+
+  return `
+    <section class="panel" id="instruments-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Instrumentos</h2>
+          <p class="subtext">Usados no Estúdio e nas partes das músicas. Nome e cor são seus.</p>
+        </div>
+        <div class="panel-actions">
+          <button class="button secondary" data-inst="new">${icon('plus')}Adicionar</button>
+        </div>
+      </div>
+
+      <div class="inst-list">${studio.order.map((id) => row(id, false)).join('')}</div>
+
+      ${
+        archived.length
+          ? `
+            <details class="inst-archived">
+              <summary>Removidos (${archived.length})</summary>
+              <p class="subtext">Histórico, aulas e partes das músicas continuam guardados. Restaure para usar de novo.</p>
+              <div class="inst-list">${archived.map((entry) => row(entry.id, true)).join('')}</div>
+            </details>
+          `
+          : ''
+      }
+    </section>
+  `;
+}
+
+// Nome já usado por outro instrumento (ativo ou removido)?
+const sameName = (a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0;
+
+function openInstrumentForm(id = null) {
+  const studio = state.studio;
+  const entry = id ? instrumentById(id) : null;
+  if (id && (!entry || entry.archived)) return;
+
+  if (!entry && studio.order.length >= MAX_INSTRUMENTS) {
+    toast(`Limite de ${MAX_INSTRUMENTS} instrumentos ativos. Remova um para adicionar outro.`);
+    return;
+  }
+
+  // Cor inicial: a atual ou a primeira da paleta ainda não usada.
+  const used = new Set(studio.instruments.map((item) => item.color));
+  const color =
+    entry?.color ||
+    (INSTRUMENT_PALETTE.find((item) => !used.has(item.color)) || INSTRUMENT_PALETTE[0]).color;
+  const isPreset = INSTRUMENT_PALETTE.some((item) => item.color === color);
+
+  openForm({
+    eyebrow: 'INSTRUMENTOS',
+    title: entry ? 'Editar instrumento' : 'Novo instrumento',
+    submitLabel: entry ? 'Salvar' : 'Adicionar',
+    body: `
+      <label for="inst-name">Nome</label>
+      <input name="name" id="inst-name" required maxlength="${MAX_INSTRUMENT_NAME}" value="${esc(entry?.name || '')}" placeholder="Ex.: Cavaquinho, Ukulele, Saxofone" autocomplete="off">
+
+      <fieldset class="color-field">
+        <legend>Cor</legend>
+        <div class="swatches">
+          ${INSTRUMENT_PALETTE.map((item) => {
+            const colors = instrumentColors(item.color);
+            return `
+              <label class="swatch" style="--sw-l:${colors.light};--sw-d:${colors.dark}" title="${item.name}">
+                <input type="radio" name="color" value="${item.color}" ${item.color === color ? 'checked' : ''} aria-label="${item.name}">
+                <span></span>
+              </label>
+            `;
+          }).join('')}
+          <label class="swatch swatch-custom" title="Personalizada">
+            <input type="radio" name="color" value="custom" ${isPreset ? '' : 'checked'} aria-label="Cor personalizada">
+            <span>${icon('plus')}</span>
+          </label>
+        </div>
+        <div class="custom-color" ${isPreset ? 'hidden' : ''}>
+          <label for="inst-custom">Cor personalizada</label>
+          <input type="color" id="inst-custom" name="customColor" value="${color}">
+        </div>
+      </fieldset>
+
+      <div class="inst-preview" aria-hidden="true">
+        <span class="preview-theme preview-light"><span class="inst-badge">Tema claro</span></span>
+        <span class="preview-theme preview-dark"><span class="inst-badge">Tema escuro</span></span>
+      </div>
+      <p class="form-note">O app ajusta o tom em cada tema para o nome ficar legível.</p>
+
+      ${
+        !entry && moduleOn('studio')
+          ? `
+            <label class="checkbox-label">
+              <input type="checkbox" name="cycle" checked>
+              Incluir no ciclo do estúdio
+            </label>
+            <p class="form-note">Mudar o ciclo recalcula o cronograma das próximas semanas. O plano de aulas começa vazio.</p>
+          `
+          : ''
+      }
+    `,
+    onOpen(form) {
+      const field = form.querySelector('.color-field');
+      const custom = form.querySelector('#inst-custom');
+      const preview = form.querySelector('.inst-preview');
+
+      const update = () => {
+        const choice = field.querySelector('input[name=color]:checked')?.value;
+        const value = choice === 'custom' ? custom.value : choice;
+        form.querySelector('.custom-color').hidden = choice !== 'custom';
+        if (!validColor(value)) return;
+        const colors = instrumentColors(value);
+        preview.style.setProperty('--prev-l', colors.light);
+        preview.style.setProperty('--prev-d', colors.dark);
+      };
+
+      field.addEventListener('change', update);
+      custom.addEventListener('input', () => {
+        field.querySelector('input[value=custom]').checked = true;
+        update();
+      });
+      update();
+    },
+    onSubmit(form, element) {
+      const input = element.querySelector('#inst-name');
+      const name = String(form.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, MAX_INSTRUMENT_NAME);
+
+      if (!name) {
+        input.setCustomValidity('Informe um nome.');
+        input.reportValidity();
+        return false;
+      }
+
+      const clash = studio.instruments.find((item) => item.id !== id && sameName(item.name, name));
+      if (clash) {
+        input.setCustomValidity(
+          clash.archived
+            ? `Já existe “${clash.name}” entre os removidos. Restaure-o em vez de criar outro.`
+            : `Já existe um instrumento chamado “${clash.name}”.`
+        );
+        input.reportValidity();
+        return false;
+      }
+
+      const choice = form.get('color');
+      const picked = choice === 'custom' ? form.get('customColor') : choice;
+      const finalColor = validColor(picked) ? picked.toLowerCase() : color;
+
+      if (entry) {
+        const current = instrumentById(id);
+        if (!current) return;
+        current.name = name;
+        current.color = finalColor;
+        commit('Instrumento atualizado.');
+        return;
+      }
+
+      if (studio.order.length >= MAX_INSTRUMENTS) {
+        toast(`Limite de ${MAX_INSTRUMENTS} instrumentos ativos.`);
+        return;
+      }
+
+      const newId = newInstrumentId();
+      studio.instruments.push({ id: newId, name, color: finalColor });
+      studio.order.push(newId);
+      studio.lessons[newId] = [];
+      if (moduleOn('studio') && form.get('cycle') !== 'on') studio.inactive.push(newId);
+      // Músicas já existentes ganham o campo da parte nova (vazio).
+      state.projects.forEach((project) => {
+        project.music.parts[newId] = '';
+      });
+
+      commit(`${name} adicionado.`);
+    },
+    onDelete: entry ? () => archiveInstrument(id) : null,
+    deleteLabel: 'Remover'
+  });
+}
+
+// Remover = arquivar: some das escolhas, mas nada do histórico é apagado.
+function archiveInstrument(id) {
+  const studio = state.studio;
+  const entry = instrumentById(id);
+  if (!entry || entry.archived) return;
+
+  if (studio.order.length <= 1) {
+    toast('Mantenha pelo menos um instrumento.');
+    return;
+  }
+
+  askConfirm(
+    `Remover ${entry.name}?`,
+    `Ele sai do ciclo e das escolhas do app, e o cronograma das próximas semanas é recalculado. ` +
+      `O histórico de prática, o plano de aulas e as partes das músicas ficam guardados. ` +
+      `Você pode restaurá-lo em Configurações > Instrumentos.`,
+    () => {
+      const current = instrumentById(id);
+      if (!current || current.archived || studio.order.length <= 1) return;
+
+      current.archived = true;
+      studio.order = studio.order.filter((item) => item !== id);
+      studio.inactive = studio.inactive.filter((item) => item !== id);
+
+      // Trocas desta semana em diante deixam de valer; as passadas ficam no histórico.
+      const thisWeek = dateKey(weekStart(today()));
+      Object.keys(studio.overrides).forEach((key) => {
+        if (key >= thisWeek && studio.overrides[key] === id) delete studio.overrides[key];
+      });
+
+      if (studioTab === id) studioTab = null;
+      commit(`${current.name} removido. O histórico foi mantido.`);
+    }
+  );
+}
+
+function restoreInstrument(id) {
+  const studio = state.studio;
+  const entry = instrumentById(id);
+  if (!entry || !entry.archived) return;
+
+  if (studio.order.length >= MAX_INSTRUMENTS) {
+    toast(`Limite de ${MAX_INSTRUMENTS} instrumentos ativos. Remova um para restaurar outro.`);
+    return;
+  }
+
+  if (studio.instruments.some((item) => item.id !== id && !item.archived && sameName(item.name, entry.name))) {
+    toast(`Já existe outro instrumento chamado “${entry.name}”. Renomeie-o antes de restaurar.`);
+    return;
+  }
+
+  delete entry.archived;
+  studio.order.push(id);
+  commit(`${entry.name} restaurado no fim do ciclo.`);
+}
+
 // ---------- Ações ----------
 
 document.addEventListener('click', (event) => {
@@ -1115,6 +1635,11 @@ document.addEventListener('click', (event) => {
       if (entry) openPracticeForm(date, entry.instrument, true);
     }
   }
+
+  if (data.inst === 'new') openInstrumentForm();
+  if (data.instEdit) openInstrumentForm(data.instEdit);
+  if (data.instRemove) archiveInstrument(data.instRemove);
+  if (data.instRestore) restoreInstrument(data.instRestore);
 
   if (data.studioTab && isInstrument(data.studioTab)) {
     studioTab = data.studioTab;
@@ -1202,14 +1727,23 @@ document.addEventListener('click', (event) => {
       break;
 
     case 'lessons-reset':
+      if (!hasDefaultPlan(studioTab)) break;
       askConfirm(
         'Restaurar plano padrão?',
-        `O plano de ${INSTRUMENTS[studioTab].toLowerCase()} volta às 12 aulas originais e o progresso dele é zerado. O histórico de prática será mantido.`,
+        `O plano de ${instLower(studioTab)} volta às 12 aulas originais e o progresso dele é zerado. O histórico de prática será mantido.`,
         () => {
           studio.lessons[studioTab] = defaultLessons(studioTab);
           commit('Plano restaurado.');
         }
       );
+      break;
+
+    case 'lessons-generic':
+      // Só é oferecido com o plano vazio, então não há o que perder.
+      if (!studio.lessons[studioTab].length) {
+        studio.lessons[studioTab] = genericLessons();
+        commit('Modelo genérico adicionado. Edite as aulas do seu jeito.');
+      }
       break;
   }
 });

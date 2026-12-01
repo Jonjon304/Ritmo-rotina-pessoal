@@ -2,7 +2,7 @@
 
 // Cache para uso offline. Estratégia "rede primeiro": quando há internet,
 // sempre carrega a versão mais nova; sem internet, usa a cópia salva.
-const CACHE = 'ritmo-v5';
+const CACHE = 'ritmo-v6';
 const FILES = ['./', 'index.html', 'style.css', 'aulas.js', 'estudio.js', 'projetos.js', 'hoje.js', 'progresso.js', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

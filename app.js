@@ -203,6 +203,19 @@ function chipField(name, options, value, label, variant = '') {
   `;
 }
 
+// Módulos opcionais. Desligar só esconde: os dados continuam salvos e no backup.
+const MODULES = {
+  studio: ['Estúdio', 'music', 'Um instrumento por semana, plano de aulas e registro de prática.'],
+  projects: ['Projetos', 'folder', 'Etapas com checklist, prazos, tempo investido e fichas de música.']
+};
+
+const moduleOn = (name) => state.modules[name] !== false;
+
+function sanitizeModules(raw) {
+  const modules = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  return Object.fromEntries(Object.keys(MODULES).map((key) => [key, modules[key] !== false]));
+}
+
 // Novas instalações começam sem tarefas ou recompensas de exemplo.
 // O tema inicial acompanha a preferência do sistema.
 const createInitialState = () => ({
@@ -217,6 +230,7 @@ const createInitialState = () => ({
   redemptions: [],
   projects: [],
   studio: defaultStudio(),
+  modules: sanitizeModules(),
   name: ''
 });
 
@@ -246,7 +260,9 @@ function isValidData(data, { strictDates = false } = {}) {
     (data.projects !== undefined &&
       !(Array.isArray(data.projects) && data.projects.length <= 1000)) ||
     (data.studio !== undefined &&
-      !(data.studio && typeof data.studio === 'object' && !Array.isArray(data.studio)))
+      !(data.studio && typeof data.studio === 'object' && !Array.isArray(data.studio))) ||
+    (data.modules !== undefined &&
+      !(data.modules && typeof data.modules === 'object' && !Array.isArray(data.modules)))
   ) {
     return false;
   }
@@ -345,13 +361,18 @@ function migrateTask(task, completions) {
   return { ...task, repeat: 'once', date };
 }
 
+// O estúdio é limpo antes dos projetos: as partes das músicas dependem
+// da lista de instrumentos (incluindo os removidos).
 function migrateState(data) {
+  const studio = sanitizeStudio(data.studio);
+
   return {
     ...data,
     routineRevision: 2,
     tasks: data.tasks.map((task) => migrateTask(task, data.completions)),
-    projects: sanitizeProjects(data.projects),
-    studio: sanitizeStudio(data.studio),
+    studio,
+    projects: sanitizeProjects(data.projects, studio.instruments.map((entry) => entry.id)),
+    modules: sanitizeModules(data.modules),
     name: cleanText(data.name, 40)
   };
 }
@@ -572,10 +593,36 @@ function backupStatus(message, error = false) {
   toast(message);
 }
 
+// Liga e desliga os módulos opcionais.
+function modulesPanel() {
+  return `
+    <section class="panel">
+      <h2>Módulos</h2>
+      <p class="subtext">Use só o que faz sentido para você. Desligar esconde o módulo, mas não apaga nada.</p>
+      <div class="module-list">
+        ${Object.entries(MODULES)
+          .map(
+            ([key, [name, iconName, description]]) => `
+            <label class="module-row">
+              <span class="module-icon">${icon(iconName)}</span>
+              <span class="module-info">
+                <strong>${name}</strong>
+                <small>${description}</small>
+              </span>
+              <input type="checkbox" class="switch" role="switch" data-module="${key}" ${moduleOn(key) ? 'checked' : ''} aria-label="${name}">
+            </label>
+          `
+          )
+          .join('')}
+      </div>
+    </section>
+  `;
+}
+
 // Tela das configurações.
 function settings() {
   return (
-    heading('', 'Configurações', 'Perfil, tema e backup da sua rotina.') +
+    heading('', 'Configurações', 'Perfil, módulos, instrumentos, tema e backup.') +
     `
     <div class="settings-grid">
       <section class="panel">
@@ -583,6 +630,10 @@ function settings() {
         <label for="profile-name" class="subtext">Como o app deve chamar você na tela Hoje</label>
         <input id="profile-name" maxlength="40" value="${esc(state.name)}" placeholder="Seu nome ou apelido" autocomplete="nickname">
       </section>
+
+      ${modulesPanel()}
+
+      ${moduleOn('studio') || moduleOn('projects') ? instrumentsPanel() : ''}
 
       <section class="panel">
         <h2>Aparência</h2>
@@ -643,10 +694,24 @@ function settings() {
   );
 }
 
+// Página de cada módulo (para esconder no menu quando o módulo está desligado).
+const MODULE_PAGES = { estudio: 'studio', projetos: 'projects' };
+
 function render() {
+  applyInstrumentColors();
+
+  // Módulo desligado: a página dele sai do menu e quem estava nela volta para Hoje.
+  if (MODULE_PAGES[page] && !moduleOn(MODULE_PAGES[page])) {
+    page = 'rotina';
+  }
+
   document.querySelectorAll('.nav').forEach((button) => {
     button.classList.toggle('active', button.dataset.page === page);
+    const module = MODULE_PAGES[button.dataset.page];
+    if (module) button.hidden = !moduleOn(module);
   });
+
+  $('nav').style.setProperty('--nav-items', $('nav').querySelectorAll('.nav:not([hidden])').length);
 
   const pages = {
     rotina: routine,
@@ -1014,10 +1079,15 @@ document.addEventListener('click', (event) => {
 
   if (button.dataset.page) {
     event.preventDefault();
+    if (button.closest('#editor')) $('#editor').close();
     page = button.dataset.page;
 
     render();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    // data-scroll: rola até uma seção da página (ex.: painel de instrumentos).
+    const target = button.dataset.scroll && document.getElementById(button.dataset.scroll);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   if (button.dataset.theme) {
@@ -1134,8 +1204,18 @@ document.addEventListener('click', (event) => {
   }
 });
 
-// Salva o nome do perfil ao sair do campo.
+// Salva o nome do perfil ao sair do campo e liga/desliga módulos.
 document.addEventListener('change', (event) => {
+  const module = event.target.dataset?.module;
+  if (module && Object.hasOwn(MODULES, module)) {
+    state.modules[module] = event.target.checked;
+    const name = MODULES[module][0];
+    commit(event.target.checked ? `${name} ligado.` : `${name} desligado. Seus dados continuam salvos.`);
+    // Mantém o foco no interruptor depois de redesenhar a tela.
+    document.querySelector(`[data-module="${module}"]`)?.focus();
+    return;
+  }
+
   if (event.target.id === 'profile-name') {
     state.name = cleanText(event.target.value.trim(), 40);
     if (persist()) toast(state.name ? `Olá, ${state.name}!` : 'Nome removido.');
@@ -1212,8 +1292,10 @@ function cleanBackup(data) {
       date: redemption.date
     })),
 
-    projects: sanitizeProjects(data.projects),
-    studio: sanitizeStudio(data.studio),
+    // Limpeza final (estúdio antes dos projetos) acontece em migrateState.
+    projects: data.projects,
+    studio: data.studio,
+    modules: data.modules,
     name: cleanText(data.name, 40)
   };
 }
