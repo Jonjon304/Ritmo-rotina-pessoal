@@ -9,8 +9,12 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="app.js?v=7" defer></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <!-- A ordem importa: aulas.js, estudio.js e projetos.js definem funções que o app.js usa. -->
+  <script src="aulas.js?v=1" defer></script>
+  <script src="estudio.js?v=1" defer></script>
+  <script src="projetos.js?v=1" defer></script>
+  <script src="app.js?v=8" defer></script>
 </head>
 <body>
   <div class="app">
@@ -20,6 +24,8 @@
       </a>
       <nav aria-label="Navegação principal">
         <button data-page="rotina" class="nav active"><span data-icon="layout"></span>Minha rotina</button>
+        <button data-page="projetos" class="nav"><span data-icon="folder"></span>Projetos</button>
+        <button data-page="estudio" class="nav"><span data-icon="music"></span>Estúdio</button>
         <button data-page="recompensas" class="nav"><span data-icon="gift"></span>Recompensas</button>
         <button data-page="configuracoes" class="nav"><span data-icon="settings"></span>Configurações</button>
       </nav>
@@ -40,7 +46,7 @@
       <div id="form-fields"></div>
       <div class="modal-actions">
         <button type="button" class="button secondary close-modal">Cancelar</button>
-        <button type="submit" class="button primary">Salvar</button>
+        <button type="submit" class="button primary" id="editor-submit">Salvar</button>
       </div>
     </form>
   </dialog>
