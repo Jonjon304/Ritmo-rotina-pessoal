@@ -480,11 +480,11 @@ function studioSchedule() {
               ? '<span class="badge muted">Pausa</span>'
               : week.instrument
                 ? `<span class="inst-badge" ${instStyle(week.instrument)}>${INSTRUMENTS[week.instrument]}</span>`
-                : '<span class="badge muted">—</span>'
+                : `<span class="badge muted">${week.beforeStart ? 'Antes do início' : '—'}</span>`
           }
           ${week.override && !week.skipped ? '<span class="badge">Trocada</span>' : ''}
         </span>
-        <span class="row-actions">
+        <span class="row-actions" ${week.beforeStart ? 'hidden' : ''}>
           ${
             week.skipped || week.override
               ? `<button class="icon-button" data-studio="restore" data-week="${week.key}" aria-label="Voltar ao cronograma na semana de ${weekRange(week.monday)}" title="Voltar ao cronograma">${icon('repeat')}</button>`
@@ -760,11 +760,6 @@ function openStudioSettings() {
           row.nextElementSibling.after(row);
         }
         button.focus();
-      });
-
-      // Limpa os avisos dos grupos de caixas quando qualquer uma muda.
-      form.addEventListener('change', () => {
-        form.querySelectorAll('input[type=checkbox]').forEach((input) => input.setCustomValidity(''));
       });
     },
     onSubmit(form, element) {

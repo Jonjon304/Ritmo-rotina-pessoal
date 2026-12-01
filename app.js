@@ -985,6 +985,8 @@ function openForm(config) {
     $('.modal-actions').prepend(button);
   }
 
+  // onOpen deve adicionar ouvintes só em elementos de #form-fields,
+  // que são recriados a cada abertura (o <form> em si é permanente).
   config.onOpen?.($('#editor-form'));
   $('#editor').showModal();
   $('#form-fields').querySelector('input:not([type=checkbox]),select,textarea')?.focus();
@@ -1218,6 +1220,7 @@ function openEditor(kind, id = null, period = 'manha') {
   }
 
   $('#editor').showModal();
+  $('#item-name').focus();
 }
 
 function askConfirm(title, description, action) {
@@ -1327,10 +1330,13 @@ $('#editor-form').addEventListener('submit', (event) => {
   }
 });
 
+// Qualquer alteração limpa os avisos de validação do formulário inteiro.
+// Assim, um aviso em um campo (ex.: prazo antes do início) some quando
+// você corrige outro campo relacionado (ex.: o início).
 $('#editor-form').addEventListener('input', (event) => {
-  $('#item-name')?.setCustomValidity('');
-  $('#item-date')?.setCustomValidity('');
-  event.target.setCustomValidity?.('');
+  event.currentTarget
+    .querySelectorAll('input,select,textarea')
+    .forEach((field) => field.setCustomValidity(''));
 });
 
 document.querySelectorAll('.close-modal').forEach((button) => {
