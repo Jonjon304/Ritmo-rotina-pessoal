@@ -281,7 +281,7 @@ function projectItemRow(entry) {
     canComplete(selectedDate) && (!done || entry.doneDate === dateKey(selectedDate));
 
   return `
-    <div class="task ${done ? 'done' : ''}">
+    <div class="task ${done ? 'done' : ''} ${entry.overdue ? 'late' : ''}">
       <button
         class="check ${done ? 'checked' : ''}"
         data-item-check="${esc(item.id)}"
@@ -891,15 +891,9 @@ function templateSummary(type) {
 }
 
 function openProjectForm(project = null) {
-  const types = Object.entries(PROJECT_TYPES)
-    .map(([key, [label]]) => `<option value="${key}" ${(project?.type || 'musica') === key ? 'selected' : ''}>${label}</option>`)
-    .join('');
-  const statuses = Object.entries(PROJECT_STATUS)
-    .map(([key, label]) => `<option value="${key}" ${(project?.status || 'planejado') === key ? 'selected' : ''}>${label}</option>`)
-    .join('');
-  const priorities = Object.entries(PROJECT_PRIORITY)
-    .map(([key, label]) => `<option value="${key}" ${(project?.priority || 'media') === key ? 'selected' : ''}>${label}</option>`)
-    .join('');
+  const types = Object.entries(PROJECT_TYPES).map(([key, [label, iconName]]) => [key, icon(iconName) + label]);
+  const statuses = Object.entries(PROJECT_STATUS).map(([key, label]) => [key, label, `data-tone="status-${key}"`]);
+  const priorities = Object.entries(PROJECT_PRIORITY).map(([key, label]) => [key, `<i class="priority-dot priority-${key}"></i>${label}`]);
 
   openForm({
     eyebrow: 'SEUS PROJETOS',
@@ -908,16 +902,9 @@ function openProjectForm(project = null) {
       <label for="project-name">Nome do projeto</label>
       <input name="name" id="project-name" required maxlength="120" value="${esc(project?.name || '')}" placeholder="Ex.: Tocar “Nome da música”, Sistema do CREA, Organizar o estúdio…">
 
-      <div class="field-grid">
-        <div>
-          <label for="project-type">Tipo</label>
-          <select name="type" id="project-type">${types}</select>
-        </div>
-        <div>
-          <label for="project-status">Status</label>
-          <select name="status" id="project-status">${statuses}</select>
-        </div>
-      </div>
+      ${chipField('type', types, project?.type || 'musica', 'Tipo')}
+      ${chipField('status', statuses, project?.status || 'planejado', 'Status')}
+      ${chipField('priority', priorities, project?.priority || 'media', 'Prioridade')}
 
       <div class="field-grid">
         <div>
@@ -929,9 +916,6 @@ function openProjectForm(project = null) {
           <input type="date" name="deadline" id="project-deadline" value="${esc(project?.deadline || '')}">
         </div>
       </div>
-
-      <label for="project-priority">Prioridade</label>
-      <select name="priority" id="project-priority">${priorities}</select>
 
       <label for="project-description">Descrição <span class="subtext">(opcional)</span></label>
       <textarea name="description" id="project-description" maxlength="2000" placeholder="Objetivo, contexto, o que significa “pronto”…">${esc(project?.description || '')}</textarea>
@@ -950,10 +934,10 @@ function openProjectForm(project = null) {
     `,
     onOpen(form) {
       if (project) return;
-      const type = form.querySelector('#project-type');
-      type.addEventListener('change', () => {
+      const typeField = form.querySelector('[data-field=type]');
+      typeField.addEventListener('change', () => {
         form.querySelector('#template-note').textContent = templateSummary(
-          cleanChoice(type.value, PROJECT_TYPES, 'outro')
+          cleanChoice(typeField.querySelector('input:checked').value, PROJECT_TYPES, 'outro')
         );
       });
     },
@@ -1014,6 +998,7 @@ function openProjectForm(project = null) {
 
       state.projects.push(created);
       openProjectId = created.id;
+      page = 'projetos'; // vale também quando o projeto é criado pelo botão "+"
       commit('Projeto criado.');
       window.scrollTo({ top: 0 });
     },
@@ -1029,6 +1014,90 @@ function openProjectForm(project = null) {
             }
           )
       : null
+  });
+}
+
+// "Item de projeto" do botão "+": escolhe o projeto e a etapa sem sair da tela atual.
+function openQuickItemForm() {
+  const projects = state.projects.filter((project) => ACTIVE_STATUS.includes(project.status));
+
+  if (!projects.length) {
+    toast('Crie um projeto primeiro.');
+    openProjectForm();
+    return;
+  }
+
+  const current = projects.find((project) => project.id === openProjectId) || projects[0];
+
+  openForm({
+    eyebrow: 'SEUS PROJETOS',
+    title: 'Novo item de projeto',
+    body: `
+      <label for="quick-item-name">O que precisa ser feito?</label>
+      <input name="name" id="quick-item-name" required maxlength="200" placeholder="Ex.: Tirar a linha de baixo do refrão">
+
+      <div class="field-grid">
+        <div>
+          <label for="quick-item-project">Projeto</label>
+          <select name="project" id="quick-item-project">
+            ${projects.map((project) => `<option value="${esc(project.id)}" ${project === current ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label for="quick-item-stage">Etapa</label>
+          <select name="stage" id="quick-item-stage"></select>
+        </div>
+      </div>
+
+      ${chipField('when', [['today', 'Hoje'], ['tomorrow', 'Amanhã'], ['date', 'Escolher data'], ['none', 'Sem data']], 'today', 'Quando')}
+      <div id="quick-item-date-field" hidden>
+        <label for="quick-item-date">Data</label>
+        <input type="date" name="date" id="quick-item-date" value="${dateKey(addDays(today(), 2))}">
+      </div>
+      <p class="form-note">Com data, o item aparece na tela Hoje e vale 20 XP ao concluir.</p>
+    `,
+    onOpen(form) {
+      const projectSelect = form.querySelector('#quick-item-project');
+      const stageSelect = form.querySelector('#quick-item-stage');
+
+      const fillStages = () => {
+        const project = state.projects.find((entry) => entry.id === projectSelect.value);
+        stageSelect.innerHTML = project.stages.length
+          ? project.stages.map((stage) => `<option value="${esc(stage.id)}">${esc(stage.name)}</option>`).join('')
+          : '<option value="">Nova etapa “Tarefas”</option>';
+      };
+
+      projectSelect.addEventListener('change', fillStages);
+      form.querySelector('[data-field=when]').addEventListener('change', (event) => {
+        form.querySelector('#quick-item-date-field').hidden = event.target.value !== 'date';
+      });
+      fillStages();
+    },
+    onSubmit(form) {
+      const name = String(form.get('name') || '').trim();
+      const project = state.projects.find((entry) => entry.id === form.get('project'));
+      if (!name || !project) return false;
+
+      let stage = project.stages.find((entry) => entry.id === form.get('stage'));
+
+      if (!stage) {
+        stage = { id: uid(), name: 'Tarefas', due: '', items: [] };
+        project.stages.push(stage);
+      }
+
+      const when = form.get('when');
+      const due =
+        when === 'today'
+          ? dateKey(today())
+          : when === 'tomorrow'
+            ? dateKey(addDays(today(), 1))
+            : when === 'date'
+              ? cleanKey(form.get('date'))
+              : '';
+
+      stage.items.push({ id: uid(), name: name.slice(0, 200), due });
+      commit(`Item adicionado em “${project.name}”.`);
+    }
   });
 }
 

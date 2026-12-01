@@ -6,13 +6,23 @@ Aplicativo de rotina semanal feito com HTML, CSS e JavaScript. Os dados ficam no
 
 - `index.html`: estrutura da página e formulários.
 - `style.css`: layout responsivo e temas claro/escuro.
-- `app.js`: núcleo do app — tarefas, repetição, conclusões, XP, recompensas, backup e a tela Minha rotina.
+- `app.js`: núcleo do app — dados, tarefas, repetição, conclusões, XP, formulários, configurações e backup.
+- `hoje.js`: tela Hoje (resumo do dia, alertas, agenda, próximos prazos) e o botão "+" de adicionar rápido.
+- `progresso.js`: tela Progresso (XP, sequência, estatísticas e recompensas).
 - `projetos.js`: módulo de projetos (etapas, checklist, tempo, notas e links).
 - `estudio.js`: cronograma do estúdio (um instrumento por semana) e registro de prática.
 - `aulas.js`: plano de aulas padrão de cada instrumento (só dados, fácil de editar).
 - `sw.js`, `manifest.webmanifest` e `icon.svg`: uso offline e instalação como aplicativo.
 
-Os scripts são carregados nesta ordem no `index.html`: `aulas.js`, `estudio.js`, `projetos.js` e `app.js`. A ordem importa: o `app.js` usa funções definidas nos outros arquivos.
+Os scripts são carregados nesta ordem no `index.html`: `aulas.js`, `estudio.js`, `projetos.js`, `hoje.js`, `progresso.js` e `app.js`. A ordem importa: o `app.js` usa funções definidas nos outros arquivos.
+
+## Navegação
+
+- **Hoje**: saudação, cartões de resumo (progresso, sequência, XP e instrumento da semana), alertas, agenda do dia por período e próximos prazos.
+- **Projetos**, **Estúdio** e **Progresso** (XP, estatísticas e recompensas). As configurações ficam no ícone de engrenagem.
+- No celular, o menu fica fixo embaixo da tela e o botão **+** adiciona tarefa, item de projeto, prática ou projeto de qualquer tela. Os formulários sobem de baixo da tela.
+- Cores com significado: verde = concluído, laranja = hoje/atenção, vermelho = atrasado, roxo = XP e recompensas, azul = informação.
+- Em **Configurações > Perfil**, informe seu nome para a saudação da tela Hoje.
 
 ## Projetos
 

@@ -854,18 +854,15 @@ function openPracticeForm(date, instrument, withXp) {
     body: `
       <p class="form-intro">${label.charAt(0).toUpperCase() + label.slice(1)}</p>
 
-      <div class="field-grid">
-        <div>
-          <label for="practice-instrument">Instrumento</label>
-          <select name="instrument" id="practice-instrument">
-            ${INSTRUMENT_IDS.map((id) => `<option value="${id}" ${id === instrument ? 'selected' : ''}>${INSTRUMENTS[id]}</option>`).join('')}
-          </select>
-        </div>
-        <div>
-          <label for="practice-lesson">Aula</label>
-          <select name="lesson" id="practice-lesson"></select>
-        </div>
-      </div>
+      ${chipField(
+        'instrument',
+        INSTRUMENT_IDS.map((id) => [id, `<i class="chip-dot"></i>${INSTRUMENTS[id]}`, instStyle(id)]),
+        instrument,
+        'Instrumento'
+      )}
+
+      <label for="practice-lesson">Aula</label>
+      <select name="lesson" id="practice-lesson"></select>
 
       <label class="checkbox-label">
         <input type="checkbox" name="lessonDone" id="practice-done" checked>
@@ -894,7 +891,8 @@ function openPracticeForm(date, instrument, withXp) {
       }
     `,
     onOpen(form) {
-      const instrumentSelect = form.querySelector('#practice-instrument');
+      const instrumentField = form.querySelector('[data-field=instrument]');
+      const instrumentSelect = { get value() { return instrumentField.querySelector('input:checked').value; } };
       const lessonSelect = form.querySelector('#practice-lesson');
       const doneBox = form.querySelector('#practice-done');
 
@@ -924,7 +922,7 @@ function openPracticeForm(date, instrument, withXp) {
         updateBox();
       };
 
-      instrumentSelect.addEventListener('change', fill);
+      instrumentField.addEventListener('change', fill);
       lessonSelect.addEventListener('change', updateBox);
       fill();
     },
@@ -1014,16 +1012,12 @@ function openSwapForm(weekKey) {
     submitLabel: 'Trocar',
     body: `
       <p class="form-intro">Semana de ${weekRange(week.monday)}</p>
-      <label for="swap-instrument">Instrumento desta semana</label>
-      <select name="instrument" id="swap-instrument">
-        ${INSTRUMENT_IDS.map(
-          (id) => `
-          <option value="${id}" ${id === week.instrument ? 'selected' : ''}>
-            ${INSTRUMENTS[id]}${id === week.scheduled ? ' (cronograma)' : ''}
-          </option>
-        `
-        ).join('')}
-      </select>
+      ${chipField(
+        'instrument',
+        INSTRUMENT_IDS.map((id) => [id, `<i class="chip-dot"></i>${INSTRUMENTS[id]}${id === week.scheduled ? ' <small>(cronograma)</small>' : ''}`, instStyle(id)]),
+        week.instrument,
+        'Instrumento desta semana'
+      )}
       <p class="form-note">A troca vale só para esta semana. O ciclo segue normalmente nas próximas.</p>
     `,
     onSubmit(form) {
